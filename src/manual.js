@@ -12,9 +12,9 @@ function setupManual(active){
   $("firstTime").textContent="";
   state.mode="Ручная обводка";
 }
-function fittedDraft(points){
+function fittedDraft(points,snapToAxes=true){
   const {width,height}=state.map;
-  const corners=fitLawnRectangle(points,canvas.width/width,canvas.height/height);
+  const corners=fitLawnRectangle(points,canvas.width/width,canvas.height/height,snapToAxes);
   return corners && corners.every(([x,y])=>x>=0 && y>=0 && x<=width && y<=height)?corners:null;
 }
 function manualControls(){
@@ -47,15 +47,18 @@ function rebuildOutlines(){
   const {width,height}=state.map;
   let map={width,height,ids:new Int32Array(width*height).fill(-1),regions:[]};
   for(const {points,kind,align} of manual.outlines){
-    const corners=align && kind===1 ? fittedDraft(points) : null;
-    const mask=polygonMask(corners||points,width,height);
+    const corners=kind===1 ? fittedDraft(points,align) : null;
+    const mask=polygonMask(align && corners ? corners : points,width,height);
     let rectangle=null;
     if(corners){
-      const original=polygonMask(points,width,height);
+      // With alignment off the user’s exact mask is authoritative. Reuse the
+      // oriented rectangle grid only if the unsnapped fit keeps every cell.
+      const comparison=polygonMask(align ? points : corners,width,height);
       let cells=0,clipped=false;
       for(let i=0;i<mask.length;i++){
+        if(!align && mask[i]!==comparison[i])clipped=true;
         if(!mask[i])continue;
-        if(!original[i] && map.ids[i]>=0){mask[i]=0;clipped=true;}
+        if(align && !comparison[i] && map.ids[i]>=0){mask[i]=0;clipped=true;}
         else cells++;
       }
       if(!clipped)rectangle={corners,cells};

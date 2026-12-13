@@ -61,7 +61,7 @@ function editRegionMap(map,mask,kind,rectangle=null){
 }
 
 // Fit in image pixels so angles are independent of the raster's cell aspect ratio.
-function fitLawnRectangle(points,pixelX,pixelY){
+function fitLawnRectangle(points,pixelX,pixelY,snapToAxes=true){
   const p=points.map(([x,y])=>[x*pixelX,y*pixelY]);
   const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const cell=Math.max(pixelX,pixelY);
@@ -96,5 +96,5 @@ function fitLawnRectangle(points,pixelX,pixelY){
     if(corners.some((a,i)=>distance(a,p[i])>.06*Math.min(...lengths)))return null;
     return corners.map(([x,y])=>[x/pixelX,y/pixelY]);
   }
-  return (Math.abs(angle-axis)<=2*Math.PI/180 && fitted(axis)) || fitted(angle);
+  return (snapToAxes && Math.abs(angle-axis)<=2*Math.PI/180 && fitted(axis)) || fitted(angle);
 }
