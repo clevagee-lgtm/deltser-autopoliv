@@ -128,7 +128,14 @@ function loadImage(image,name,meta={}){
   const sc=sample.getContext("2d");sc.fillStyle="white";sc.fillRect(0,0,sample.width,sample.height);sc.drawImage(image,0,0,sample.width,sample.height);
   pickPixels=null;
   const samplePixels=sc.getImageData(0,0,sample.width,sample.height).data;
-  const review=meta.manual && meta.sourceWords?sourceReview(samplePixels,sample.width,sample.height,meta.sourceWords):null;
+  let glyphFree=null;
+  if(meta.manual && meta.sourceInkFree){
+    const bare=document.createElement("canvas");bare.width=sample.width;bare.height=sample.height;
+    const bc=bare.getContext("2d",{willReadFrequently:true});bc.fillStyle="white";bc.fillRect(0,0,bare.width,bare.height);
+    bc.drawImage(meta.sourceInkFree,0,0,bare.width,bare.height);
+    glyphFree=bc.getImageData(0,0,bare.width,bare.height).data;
+  }
+  const review=meta.manual && meta.sourceWords && glyphFree?sourceReview(samplePixels,sample.width,sample.height,meta.sourceWords,glyphFree):null;
   const map=meta.manual?{width:sample.width,height:sample.height,ids:new Int32Array(sample.width*sample.height).fill(-1),regions:[]}:detectRegions(samplePixels,sample.width,sample.height);
   if(meta.path){
     const mask=polygonMask(meta.path.map(([x,y])=>[x*map.width/image.width,y*map.height/image.height]),map.width,map.height);

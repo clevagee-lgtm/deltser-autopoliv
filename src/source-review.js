@@ -1,5 +1,5 @@
 // Suggestions require native PDF text plus nearby flat bounded geometry.
-function sourceReview(pixels,width,height,words){
+function sourceReview(pixels,width,height,words,glyphFree=null){
   const no=()=>null;
   if(!Array.isArray(words)||words.length>350 || pixels.length!==width*height*4 || Math.min(width,height)<24)return no();
   const normalize=t=>t.toLowerCase().trim().replace(/\s+/g," ").replace(/[.:]$/,"");
@@ -31,9 +31,18 @@ function sourceReview(pixels,width,height,words){
     if(!choice || choice.n<(2*radius+1)**2*.42 || next && next.n>choice.n*.27)return no();
     if(w.kind===1 && !(choice.g-choice.r>=18 && choice.g-choice.b>=18))return no();
     if(w.kind!==1 && choice.g-choice.r>=18 && choice.g-choice.b>=18)return no();
-    const mask=enclosedMask(pixels,width,height,choice.x+.5,choice.y+.5);
+    if(glyphFree && glyphFree.length!==pixels.length)return no();
+    const bounds=labelGlyphBounds(w,width,height);
+    let contourPixels=pixels;
+    if(glyphFree){
+      if(!bounds)return no();
+      const restored=restoreLabelInk(pixels,glyphFree,width,height,bounds,choice);
+      if(!restored.count)return no();
+      contourPixels=restored.pixels;
+    }
+    const mask=enclosedMask(contourPixels,width,height,choice.x+.5,choice.y+.5);
     if(!mask)return no();
-    fillInkHoles(mask,pixels,width,height,x,y,radius+3);
+    if(!glyphFree)fillInkHoles(mask,pixels,width,height,x,y,radius+3);
     let n=0,edge=0,strong=0,l=width,r=0,t=height,b=0;
     for(let i=0;i<mask.length;i++){
       if(!mask[i])continue;
@@ -43,13 +52,14 @@ function sourceReview(pixels,width,height,words){
       l=Math.min(l,x0);r=Math.max(r,x0);t=Math.min(t,y0);b=Math.max(b,y0);
       for(const j of [i-1,i+1,i-width,i+width])if(!mask[j]){
         edge++;
-        if(Math.max(Math.abs(pixels[4*j]-choice.r),Math.abs(pixels[4*j+1]-choice.g),Math.abs(pixels[4*j+2]-choice.b))>=26)strong++;
+        if(Math.max(Math.abs(contourPixels[4*j]-choice.r),Math.abs(contourPixels[4*j+1]-choice.g),Math.abs(contourPixels[4*j+2]-choice.b))>=26)strong++;
       }
     }
     if(n<(w.kind===1?Math.max(minimum,width*height*.04):minimum) || Math.min(r-l,b-t)<5 || n<.42*(r-l+1)*(b-t+1) || strong<.9*edge)return no();
     if(w.kind===1)lawns.push({mask,l,r,t,b});
     map=editRegionMap(map,mask,w.kind);
   }
+  if(glyphFree)map=addProtectedFringe(map);
   if(lawns.some(lawn=>hasUnexplainedLawnGap(lawn,map)))return no();
   // A second substantial unlabelled saturated green component makes the sheet
   // ambiguous (e.g. tree groups or an incomplete legend).
@@ -58,6 +68,49 @@ function sourceReview(pixels,width,height,words){
   for(let i=0;i<occupied.length;i++)if(colored.ids[i]>=0&&!occupied[i])unknown[colored.ids[i]]++;
   if(colored.regions.some(r=>[1,2].includes(r.kind)&&unknown[r.id]>=minimum&&unknown[r.id]>r.count*.2))return no();
   return {map, lawns:marked.filter(w=>w.kind===1).length, exclusions:marked.filter(w=>w.kind!==1).length};
+}
+
+function labelGlyphBounds(word,width,height){
+  if(!Number.isFinite(word.halfX)||!Number.isFinite(word.halfY)||word.halfX<=0||word.halfY<=0||
+     word.halfX>.1||word.halfY>.06)return null;
+  return {l:Math.floor((word.x-word.halfX)*width)-2,r:Math.ceil((word.x+word.halfX)*width)+2,
+          t:Math.floor((word.y-word.halfY)*height)-2,b:Math.ceil((word.y+word.halfY)*height)+2};
+}
+function restoreLabelInk(pixels,glyphFree,width,height,{l,r,t,b},color){
+  const result=new Uint8ClampedArray(pixels);
+  let count=0;
+  for(let y=Math.max(1,t);y<=Math.min(height-2,b);y++)for(let x=Math.max(1,l);x<=Math.min(width-2,r);x++){
+    const i=(y*width+x)*4;
+    if(glyphFree[i+3]<245 || pixels[i+3]<245)continue;
+    if(Math.max(Math.abs(glyphFree[i]-color.r),Math.abs(glyphFree[i+1]-color.g),Math.abs(glyphFree[i+2]-color.b))>7)continue;
+    if(Math.max(Math.abs(glyphFree[i]-pixels[i]),Math.abs(glyphFree[i+1]-pixels[i+1]),Math.abs(glyphFree[i+2]-pixels[i+2]))<=7)continue;
+    result.set(glyphFree.subarray(i,i+4),i);count++;
+  }
+  return {pixels:result,count};
+}
+
+// PDF vector edges become a narrow mixed-colour fringe after resampling.
+// Mark at most one unknown cell next to a labelled exclusion as protected;
+// never add cells to lawn or expand into another confirmed region.
+function addProtectedFringe(map){
+  const {width,height,ids,regions}=map;
+  const records=regions.map(r=>({...r})),labels=Int32Array.from(ids);
+  for(let i=0;i<ids.length;i++){
+    if(ids[i]>=0)continue;
+    const x=i%width,y=Math.floor(i/width);
+    const around=[x?i-1:-1,x<width-1?i+1:-1,y?i-width:-1,y<height-1?i+width:-1];
+    for(const kind of [3,4,6]){
+      const neighbour=around.find(j=>j>=0&&regions[ids[j]]?.kind===kind);
+      if(neighbour===undefined)continue;
+      const id=ids[neighbour],r=records[id],n=r.count++;
+      labels[i]=id;
+      r.x=(r.x*n+x)/r.count;r.y=(r.y*n+y)/r.count;
+      r.minX=Math.min(r.minX,x);r.maxX=Math.max(r.maxX,x);
+      r.minY=Math.min(r.minY,y);r.maxY=Math.max(r.maxY,y);
+      break;
+    }
+  }
+  return {...map,ids:labels,regions:records};
 }
 
 // Native PDF lettering can leave dark pinholes inside a flat swatch. Fill

@@ -7,7 +7,7 @@ const color={paper:[250,249,245],lawn:[144,198,105],house:[155,148,135],path:[19
 const plan=(rot=0)=>{
  const bytes=new Uint8ClampedArray(width*height*4);
  const theta=rot*Math.PI/180,c=Math.cos(theta),s=Math.sin(theta);
- const mark=(text,x,y,visible=true)=>({text,x:(width/2+x*c-y*s)/width,y:(height/2+x*s+y*c)/height,visible});
+ const mark=(text,x,y,visible=true)=>({text,x:(width/2+x*c-y*s)/width,y:(height/2+x*s+y*c)/height,visible,halfX:8/width,halfY:4/height});
  for(let i=0;i<width*height;i++){
    const x=i%width+.5-width/2,y=Math.floor(i/width)+.5-height/2;
    const a=x*c+y*s,b=-x*s+y*c;
@@ -16,9 +16,10 @@ const plan=(rot=0)=>{
    bytes.set([...color[k],255],4*i);
  }
  function dot(x,y,k){bytes.set([...color[k],255],4*(Math.floor(y)*width+Math.floor(x)));}
+ const withoutText=Uint8ClampedArray.from(bytes);
  const words=[{text:'Исходный план участка',x:.5,y:.12,visible:true},mark('Газон',-23,0),mark('Дорожка',15,0),mark('Дом',42,0)];
  for(const w of words.slice(1))for(let k=-2;k<3;k++)dot(w.x*width+k,w.y*height,'dark');
- return {bytes,words,mark,dot};
+ return {bytes,withoutText,words,mark,dot};
 };
 function context(){const c=vm.createContext({});for(const f of ['recognition','contours','source-review','catalog','planner'])vm.runInContext(fs.readFileSync('src/'+f+'.js','utf8'),c);return c;}
 test('source labels plus local flat polygons propose lawn and protected path/house; rotated regions still match',()=>{
@@ -64,17 +65,22 @@ test('ordinary upload does not use color heuristics without reviewed source; con
  const els=new Map();
  const make=()=>({hidden:false,style:{},replaceChildren(){},append(){},setAttribute(){},focus(){},get childElementCount(){return 1}});
  const get=id=>{if(!els.has(id))els.set(id,make());return els.get(id);};
- const context2d={getImageData:()=>({data:p.bytes}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})};
- for(const method of ['fillRect','clearRect','drawImage','putImageData','save','restore','beginPath','arc','fill','stroke','moveTo','lineTo'])context2d[method]=()=>{};
+ const newContext=()=>{
+   let sampled=p.bytes;
+   const c={getImageData:()=>({data:sampled}),drawImage(image){sampled=image.pixels||p.bytes;},createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})};
+   for(const k of ['fillRect','clearRect','putImageData','save','restore','beginPath','arc','fill','stroke','moveTo','lineTo'])c[k]=()=>{};
+   return c;
+ };
+ const context2d=newContext();
  const canvas={...make(),width,height,style:{},getContext:()=>context2d};
  els.set('plan',canvas);
- const document={getElementById:get,createElement:(tag)=>tag==='canvas'?{width,height,getContext:()=>context2d}:make(),addEventListener(){},body:{classList:{toggle(){}}}};
+ const document={getElementById:get,createElement:(tag)=>tag==='canvas'?{width,height,getContext:newContext}:make(),addEventListener(){},body:{classList:{toggle(){}}}};
  Object.assign(c,{document,location:{search:''},URLSearchParams,Option:class {},CSV:fs.readFileSync('data/mp-rotator.csv','utf8'),
    clearInterval(){},startIntro(){},initializeInputs(){},findSquareGrid(){return null}});
  for(const f of ['manual','app'])vm.runInContext(fs.readFileSync('src/'+f+'.js','utf8'),c);
- Object.assign(c,{fixture:{width,height},sourceWords:p.words});
+ Object.assign(c,{fixture:{width,height},sourceInkFree:{width,height,pixels:p.withoutText},sourceWords:p.words});
  const read=code=>vm.runInContext(code,c);
- read('loadImage(fixture,"synthetic",{manual:true,sourceWords})');
+ read('loadImage(fixture,"synthetic",{manual:true,sourceWords,sourceInkFree})');
  assert.equal(get('sourceReview').hidden,false);
  assert.equal(read('state.map.regions.length'),0);
  assert.equal(read('state.scale'),null);
@@ -87,7 +93,7 @@ test('ordinary upload does not use color heuristics without reviewed source; con
  assert.equal(read('state.map.regions.length'),3);
  assert.equal(read('state.scale'),null);
  assert.equal(read('state.design'),null);
- read('loadImage(fixture,"synthetic",{manual:true,sourceWords})');
+ read('loadImage(fixture,"synthetic",{manual:true,sourceWords,sourceInkFree})');
  get('manualSource').onclick();
  assert.equal(get('sourceReview').hidden,true);
  assert.equal(read('state.map.regions.length'),0);
@@ -142,4 +148,14 @@ test('a black object far from its alleged lawn label cannot be filled as letteri
  const c=context(),p=plan();
  for(let y=77;y<82;y++)for(let x=36;x<42;x++)p.dot(x,y,'dark');
  assert.equal(c.sourceReview(p.bytes,width,height,p.words),null);
+});
+
+test('actual glyph-only changes are accepted, but a same-colour-looking object near the word is not ink',()=>{
+ const c=context(),p=plan();
+ assert.ok(c.sourceReview(p.bytes,width,height,p.words,p.withoutText));
+ for(let y=67;y<70;y++)for(let x=52;x<56;x++){
+  p.dot(x,y,'dark');p.withoutText.set([...color.dark,255],4*(y*width+x));
+ }
+ assert.equal(c.sourceReview(p.bytes,width,height,p.words,p.withoutText),null);
+ assert.equal(c.sourceReview(p.bytes,width,height,p.words,p.bytes),null);
 });

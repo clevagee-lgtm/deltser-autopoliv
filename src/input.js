@@ -65,7 +65,8 @@ async function readPdf(file){
   try{
     const page=await doc.getPage(1),size=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(3,1600/Math.max(size.width,size.height))});
     const c=document.createElement("canvas");c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
-    await page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+    const renderOptions={viewport:vp,annotationMode:pdfjs.AnnotationMode.DISABLE};
+    await page.render({...renderOptions,canvasContext:c.getContext("2d")}).promise;
     const words=[],ink=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
     for(const item of (await page.getTextContent()).items){if(!item.str)continue;
       const [x,y]=vp.convertToViewportPoint(item.transform[4],item.transform[5]);
@@ -83,11 +84,39 @@ async function readPdf(file){
         }
       }
       const visible=dark>=3 && light>=6 && dark>=.025*(dark+light) && dark<=.65*(dark+light);
-      words.push({text:item.str,x:midX/c.width,y:midY/c.height,visible});
+      words.push({text:item.str,x:midX/c.width,y:midY/c.height,visible,halfX:halfX/c.width,halfY:halfY/c.height});
+    }
+    // Get actual base artwork for candidate matching, not OCR or a guessed glyph
+    // mask. Preserve every path/image and skip only text-paint operations.
+    let sourceInkFree=null;
+    if(words.length<=350 && words.some(w=>w.visible&&/^(газон|lawn)[.:]?$/i.test(w.text.trim()))){
+      try{
+        const o=pdfjs.OPS;
+        const omit=new Set([o.showText,o.showSpacedText,o.nextLineShowText,o.nextLineSetSpacingShowText]);
+        const ops=await page.getOperatorList({intent:"display",annotationMode:renderOptions.annotationMode});
+        // Text used as a clip can change the background if omitted. Don't infer.
+        const raster=new Set([o.paintImageXObject,o.paintInlineImageXObject,o.paintImageMaskXObject,
+          o.paintInlineImageXObjectGroup,o.paintImageMaskXObjectGroup,o.paintImageXObjectRepeat,
+          o.paintImageMaskXObjectRepeat,o.paintSolidColorImageMask]);
+        const safe=ops.fnArray.length<=5000 &&
+          !ops.fnArray.some((op,i)=>raster.has(op)||op===o.setTextRenderingMode&&ops.argsArray[i]?.[0]>=4);
+        if(safe){
+          const bare=document.createElement("canvas");bare.width=c.width;bare.height=c.height;
+          await page.render({...renderOptions,canvasContext:bare.getContext("2d"),
+            operationsFilter:i=>i<ops.fnArray.length&&!omit.has(ops.fnArray[i])}).promise;
+          const down=Math.min(1,420/Math.max(bare.width,bare.height));
+          const reduced=document.createElement("canvas");reduced.width=Math.max(1,Math.round(bare.width*down));
+          reduced.height=Math.max(1,Math.round(bare.height*down));
+          const rc=reduced.getContext("2d");rc.fillStyle="white";rc.fillRect(0,0,reduced.width,reduced.height);
+          rc.drawImage(bare,0,0,reduced.width,reduced.height);
+          bare.width=1;bare.height=1;
+          sourceInkFree=reduced;
+        }
+      }catch{}
     }
     const line=words.map(w=>w.text).join(" ");
     const match=line.match(/(?:1\s*)?клетк[аи]\s*[-–—=]\s*(\d+(?:[.,]\d+)?)\s*(?:метр|м\b)/iu);
-    return {image:c,meta:{words,sourceWords:words,gridUnit:match?Number(match[1].replace(",",".")):null,mode:"PDF · лист 1 из "+doc.numPages,method:"Цветовые области и текстовый слой первой страницы. Условные обозначения на плане могут требовать уточнения."}};
+    return {image:c,meta:{words,sourceWords:sourceInkFree?words:null,sourceInkFree,gridUnit:match?Number(match[1].replace(",",".")):null,mode:"PDF · лист 1 из "+doc.numPages,method:"Цветовые области и текстовый слой первой страницы. Условные обозначения на плане могут требовать уточнения."}};
   }finally{await doc.destroy();}
 }
 async function initializeInputs(){
