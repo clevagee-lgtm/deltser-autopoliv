@@ -96,3 +96,50 @@ test('ordinary upload does not use color heuristics without reviewed source; con
  assert.equal(get('sourceReview').hidden,true);
  assert.equal(read('state.map.regions.length'),0);
 });
+
+test('unlabelled building inside lawn abstains; a local explicit label protects every obstacle cell',()=>{
+ const c=context();
+ for(const angle of [0,23]){
+  const p=plan(angle),theta=angle*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta),obstacle=[];
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const a=(x+.5-width/2)*cs+(y+.5-height/2)*sn,b=-(x+.5-width/2)*sn+(y+.5-height/2)*cs;
+   if(a>=-39&&a<=-22&&b>=11&&b<=22){p.dot(x,y,'house');obstacle.push(y*width+x);}
+  }
+  if(angle===0)assert.equal(obstacle.length,187);
+  else assert.ok(obstacle.length>=150);
+  const marked=p.mark('Строение',-31,16);
+  for(let k=-2;k<=2;k++)p.dot(marked.x*width+k,marked.y*height,'dark');
+  assert.equal(c.sourceReview(p.bytes,width,height,p.words),null);
+  const accepted=c.sourceReview(p.bytes,width,height,[...p.words,marked]);
+  assert.ok(accepted,'labelled island at '+angle);
+  assert.equal(accepted.exclusions,3);
+  for(const i of obstacle)assert.equal(accepted.map.regions[accepted.map.ids[i]]?.kind,4);
+  const opts=c.readCatalog(fs.readFileSync('data/mp-rotator.csv','utf8'));
+  const result=c.proposeHeads(accepted.map,opts,.25,.25,null,false);
+  assert.ok(result.heads.length);
+  const protectedCells=new Set(obstacle);
+  for(const h of result.heads)c.visitSector(h,accepted.map,.25,.25,i=>assert.ok(!protectedCells.has(i)));
+ }
+});
+test('an unexplained narrow intrusion or diagonal chain inside lawn requires manual tracing',()=>{
+ const c=context();
+ for(const angle of [0,23]){
+  const p=plan(angle),theta=angle*Math.PI/180,cs=Math.cos(theta),sn=Math.sin(theta);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const a=(x+.5-width/2)*cs+(y+.5-height/2)*sn,b=-(x+.5-width/2)*sn+(y+.5-height/2)*cs;
+   if(a>=-48&&a<-21&&b>=12&&b<14)p.dot(x,y,'path');
+  }
+  assert.equal(c.sourceReview(p.bytes,width,height,p.words),null);
+ }
+ const p=plan();
+ for(let i=0;i<16;i++)p.dot(27+i,88-i,'path');
+ assert.equal(c.sourceReview(p.bytes,width,height,p.words),null);
+ const through=plan();
+ for(let y=80;y<=81;y++)for(let x=27;x<=73;x++)through.dot(x,y,'path');
+ assert.equal(c.sourceReview(through.bytes,width,height,through.words),null);
+});
+test('a black object far from its alleged lawn label cannot be filled as lettering',()=>{
+ const c=context(),p=plan();
+ for(let y=77;y<82;y++)for(let x=36;x<42;x++)p.dot(x,y,'dark');
+ assert.equal(c.sourceReview(p.bytes,width,height,p.words),null);
+});

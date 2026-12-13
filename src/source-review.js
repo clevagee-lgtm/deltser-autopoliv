@@ -12,6 +12,7 @@ function sourceReview(pixels,width,height,words){
   const marked=labels.map(w=>({...w,kind:kindFor(w.text)})).filter(w=>w.kind);
   if(marked.length>16 || !marked.some(w=>w.kind===1) || !marked.some(w=>w.kind!==1))return no();
   const occupied=new Uint8Array(width*height), minimum=Math.max(24,Math.floor(width*height*.004));
+  const lawns=[];
   let map={width,height,ids:new Int32Array(width*height).fill(-1),regions:[]};
   for(const w of marked){
     if(!Number.isFinite(w.x)||!Number.isFinite(w.y)||w.x<.03||w.x>.97||w.y<.03||w.y>.97)return no();
@@ -32,7 +33,7 @@ function sourceReview(pixels,width,height,words){
     if(w.kind!==1 && choice.g-choice.r>=18 && choice.g-choice.b>=18)return no();
     const mask=enclosedMask(pixels,width,height,choice.x+.5,choice.y+.5);
     if(!mask)return no();
-    fillInkHoles(mask,pixels,width,height);
+    fillInkHoles(mask,pixels,width,height,x,y,radius+3);
     let n=0,edge=0,strong=0,l=width,r=0,t=height,b=0;
     for(let i=0;i<mask.length;i++){
       if(!mask[i])continue;
@@ -46,8 +47,10 @@ function sourceReview(pixels,width,height,words){
       }
     }
     if(n<(w.kind===1?Math.max(minimum,width*height*.04):minimum) || Math.min(r-l,b-t)<5 || n<.42*(r-l+1)*(b-t+1) || strong<.9*edge)return no();
+    if(w.kind===1)lawns.push({mask,l,r,t,b});
     map=editRegionMap(map,mask,w.kind);
   }
+  if(lawns.some(lawn=>hasUnexplainedLawnGap(lawn,map)))return no();
   // A second substantial unlabelled saturated green component makes the sheet
   // ambiguous (e.g. tree groups or an incomplete legend).
   const colored=detectRegions(pixels,width,height);
@@ -59,7 +62,7 @@ function sourceReview(pixels,width,height,words){
 
 // Native PDF lettering can leave dark pinholes inside a flat swatch. Fill
 // only small all-dark components whose whole edge is enclosed by this swatch.
-function fillInkHoles(mask,pixels,width,height){
+function fillInkHoles(mask,pixels,width,height,labelX,labelY,radius){
   const visited=new Uint8Array(mask.length);
   const dark=i=>pixels[4*i+3]>=245 && Math.max(pixels[4*i],pixels[4*i+1],pixels[4*i+2])<115;
   for(let i=0;i<mask.length;i++){
@@ -75,6 +78,50 @@ function fillInkHoles(mask,pixels,width,height){
         if(!visited[n]){visited[n]=1;q.push(n);}
       }
     }
-    if(enclosed && q.length<=45)for(const k of q)mask[k]=1;
+    if(enclosed && q.length<=45 && q.every(k=>Math.abs(k%width-labelX)<=radius && Math.abs(Math.floor(k/width)-labelY)<=radius))
+      for(const k of q)mask[k]=1;
   }
+}
+
+// The auto hint intentionally supports simple, near-convex flat lawns only.
+// Find interior cells inside the convex envelope of the original lawn centres.
+// The 0.8-cell inset tolerates small staircase fringes on rotated drawings but
+// not an island, slot, or deep notch. No unknown cell is assigned a type here.
+function hasUnexplainedLawnGap(lawn,map){
+  const {mask,l,r,t,b}=lawn,{width,ids,regions}=map;
+  const points=[];
+  for(let y=t;y<=b;y++){
+    let left=l,right=r;
+    while(left<=r&&!mask[y*width+left])left++;
+    while(right>left&&!mask[y*width+right])right--;
+    if(left<=r){
+      points.push([left,y]);
+      if(right>left)points.push([right,y]);
+    }
+  }
+  points.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+  function half(order){
+    const chain=[];
+    for(const p of order){
+      while(chain.length>=2){
+        const a=chain.at(-2),b=chain.at(-1);
+        if((b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])>0)break;
+        chain.pop();
+      }
+      chain.push(p);
+    }
+    return chain.slice(0,-1);
+  }
+  const hull=half(points).concat(half(points.slice().reverse()));
+  if(hull.length<3)return true;
+  const edges=hull.map(([x,y],i)=>{
+    const b=hull[(i+1)%hull.length],dx=b[0]-x,dy=b[1]-y;
+    return {x,y,dx,dy,inset:.8*Math.hypot(dx,dy)};
+  });
+  for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
+    const i=y*width+x;
+    if(mask[i] || [3,4,6].includes(regions[ids[i]]?.kind))continue;
+    if(edges.every(e=>e.dx*(y-e.y)-e.dy*(x-e.x)>=e.inset))return true;
+  }
+  return false;
 }
