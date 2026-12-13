@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const canvas=$("plan"), ctx=canvas.getContext("2d"), catalog=readCatalog(CSV);
 const state={image:null,map:null,layer:true,scale:null,points:[],measuring:false,selection:null,
-  name:"",mode:"",design:null,variants:null,flow:null,activeZone:null,loadId:0,server:false};
+  name:"",mode:"",review:null,design:null,variants:null,flow:null,activeZone:null,loadId:0,server:false};
 let overlayCanvas=null;
 let editMode=null, vertices=[], draftMask=null, draftLayer=null, pickPixels=null;
 const undoMaps=[];
@@ -60,6 +60,7 @@ function paint(){
   else if(manual.active)result="Пока нет дождевателей. Проверьте размер и контур газона.";
   else result="Сопел на плане: 0. Проверьте масштаб и границы газона в разделе «Исправить область».";
   if(manual.active && !state.map.regions.length)result="";
+  if(state.review)result="Жёлтым — возможный газон, розовым — контуры, защищённые от полива.";
   $("planResult").textContent=result;
   if(manual.active)drawManualVertices();
   const factor=Math.max(canvas.width,canvas.height)/650;
@@ -69,12 +70,12 @@ function paint(){
   $("original").setAttribute("aria-pressed",!state.layer);$("overlay").setAttribute("aria-pressed",state.layer);
 }
 function renderMask(){
-  const map=state.map;
+  const map=state.review?.map||state.map;
   overlayCanvas=document.createElement("canvas");overlayCanvas.width=map.width;overlayCanvas.height=map.height;
   const dc=overlayCanvas.getContext("2d"),data=dc.createImageData(map.width,map.height);
   for(let i=0;i<map.ids.length;i++){
     const id=map.ids[i];if(id<0)continue;
-    const color=palette[map.regions[id].kind];if(!color)continue;
+    const color=state.review?(map.regions[id].kind===1?"#d68d14":"#bb365c"):palette[map.regions[id].kind];if(!color)continue;
     const rgb=parseInt(color.slice(1),16);const p=i*4;
     data.data[p]=rgb>>16;data.data[p+1]=(rgb>>8)&255;data.data[p+2]=rgb&255;
     const boundary=i%map.width===0 || map.ids[i-1]!==id || map.ids[i-map.width]!==id;
@@ -87,6 +88,9 @@ function renderMask(){
 }
 function refresh(){
   const m=state.map;
+  $("sourceReview").hidden=!state.review;
+  if(state.review)$("reviewSummary").textContent="Зон газона: "+state.review.lawns+". Защищённых контуров: "+state.review.exclusions+
+    ". Проверьте газон и всё, куда не должна попадать вода.";
   $("summary").replaceChildren();
   for(let k=1;k<kinds.length;k++){
     const regions=m.regions.filter(r=>r.kind===k);
@@ -123,19 +127,21 @@ function loadImage(image,name,meta={}){
   const sample=document.createElement("canvas");sample.width=Math.max(1,Math.round(canvas.width*down));sample.height=Math.max(1,Math.round(canvas.height*down));
   const sc=sample.getContext("2d");sc.fillStyle="white";sc.fillRect(0,0,sample.width,sample.height);sc.drawImage(image,0,0,sample.width,sample.height);
   pickPixels=null;
-  const map=meta.manual?{width:sample.width,height:sample.height,ids:new Int32Array(sample.width*sample.height).fill(-1),regions:[]}:detectRegions(sc.getImageData(0,0,sample.width,sample.height).data,sample.width,sample.height);
+  const samplePixels=sc.getImageData(0,0,sample.width,sample.height).data;
+  const review=meta.manual && meta.sourceWords?sourceReview(samplePixels,sample.width,sample.height,meta.sourceWords):null;
+  const map=meta.manual?{width:sample.width,height:sample.height,ids:new Int32Array(sample.width*sample.height).fill(-1),regions:[]}:detectRegions(samplePixels,sample.width,sample.height);
   if(meta.path){
     const mask=polygonMask(meta.path.map(([x,y])=>[x*map.width/image.width,y*map.height/image.height]),map.width,map.height);
     Object.assign(map,editRegionMap(map,mask,6));
   }
   if(!meta.manual && meta.words) useTextLabels(map,meta.words);
   if(!meta.manual && meta.polygons && typeof applyPolygons==="function")applyPolygons(map,meta.polygons);
-  Object.assign(state,{image,name,map,mode:meta.mode||"Локальный анализ",scale:meta.scale??null,scaleEvidence:meta.scaleEvidence||"",
+  Object.assign(state,{image,name,map,review,mode:meta.mode||"Локальный анализ",scale:meta.scale??null,scaleEvidence:meta.scaleEvidence||"",
     method:meta.method||"Цветовые подсказки. Белые зоны и объекты без уверенной границы остаются без заливки.",flow:null,points:[],selection:null,layer:true,measuring:false});
   state.grid=meta.manual || meta.scale?null:findSquareGrid(image);$("grid").hidden=!state.grid;
-  if(state.grid && meta.gridUnit>0 && meta.gridUnit<=10){
+  if(!meta.manual && state.grid && meta.gridUnit>0 && meta.gridUnit<=10){
     state.scale=meta.gridUnit/state.grid;state.scaleEvidence="Из подписи и шага сетки: "+meta.gridUnit+" м на клетку.";
-  }else if(meta.reference){
+  }else if(!meta.manual && meta.reference){
     const ref=meta.reference,a=ref.start,b=ref.end;
     const length=Math.hypot((a[0]-b[0])*canvas.width,(a[1]-b[1])*canvas.height);
     if(length>=canvas.width*.06 && ref.meters>0){state.scale=ref.meters/length;state.scaleEvidence="Оценка по размерной линии «"+ref.label+"». Проверьте её на плане.";state.points=[[a[0]*canvas.width,a[1]*canvas.height],[b[0]*canvas.width,b[1]*canvas.height]];}
@@ -194,7 +200,7 @@ async function upload(file){
   tell("Читаем план…");
   try{
     let image,meta={};
-    const manualUpload=!labMode;
+    const manualUpload=true;
     if(state.server && (!manualUpload || (file.type==="application/pdf" && document.documentElement.dataset.pdf!=="true")) && typeof serverPlan==="function")({image,meta}=await serverPlan(file));
     else if(file.type==="application/pdf" || /\.pdf$/i.test(file.name)){
       if(document.documentElement.dataset.pdf!=="true")throw new Error("Для PDF откройте веб-версию или выберите изображение.");
@@ -202,7 +208,7 @@ async function upload(file){
     }else image=await decodeImage(file);
     if(id!==state.loadId)return;
     showWorkspace();
-    loadImage(image,file.name,{...meta,manual:manualUpload});manual.started=started;tell(manual.active?"План загружен. Укажите известный размер.":state.map.regions.length?"Разметка готова. Переключайте слои для сравнения.":"Не удалось уверенно выделить области. Откройте «Разметить контур» и укажите области полива.");
+    loadImage(image,file.name,{...meta,manual:manualUpload});manual.started=started;tell(state.review?"Найдены размеченные зоны. Проверьте подсказку.":manual.active?"План загружен. Укажите известный размер и обведите газон.":state.map.regions.length?"Разметка готова. Переключайте слои для сравнения.":"Не удалось уверенно выделить области. Откройте «Разметить контур» и укажите области полива.");
   }catch(e){if(id===state.loadId)tell("Не удалось открыть план. "+(e.message||"Проверьте формат файла."));}
 }
 $("kind").replaceChildren(...names.map((s,i)=>new Option(s,i)));
@@ -214,6 +220,17 @@ $("waterPaths").onchange=()=>{
   clearDesign();state.layer=true;refresh();
   tell(state.scale?"Эскиз пересчитан.":"Настройка дорожек сохранена для расчёта после задания масштаба.");
 };
+function resolveSourceReview(accepted){
+  if(!state.review)return;
+  if(accepted)manual.base=state.review.map;
+  state.review=null;
+  state.layer=true;
+  rebuildOutlines();
+  if(state.scale && !accepted)startOutline();
+  tell(accepted?"Контуры приняты. "+(state.scale?"Расчёт по заданному масштабу.":"Укажите известный размер на плане."):"Подсказка снята. Обведите контуры вручную.");
+}
+$("acceptSource").onclick=()=>resolveSourceReview(true);
+$("manualSource").onclick=()=>resolveSourceReview(false);
 $("demo").onclick=demonstration;
 $("original").onclick=()=>{resetEdit();state.layer=false;paint();};$("overlay").onclick=()=>{state.layer=true;paint();};
 $("region").onchange=()=>{state.selection=Number($("region").value);refresh();};
@@ -239,7 +256,7 @@ $("undoArea").onclick=()=>{
 $("measure").onclick=()=>{resetEdit();state.measuring=manual.active?true:!state.measuring;if(manual.active)endOutline();state.points=[];$("meterBox").hidden=true;if(manual.active)manualControls();paint();tell(state.measuring?"Нажмите на начало, затем на конец известного отрезка.":"Измерение отменено.");};
 canvas.onclick=e=>{
   const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*canvas.width,y=(e.clientY-b.top)/b.height*canvas.height;
-  if(manual.active && !state.measuring){manualClick(x,y);return;}
+  if(manual.active && !state.measuring){if(!state.review)manualClick(x,y);return;}
   if(editMode){
     const m=state.map,gx=x*m.width/canvas.width,gy=y*m.height/canvas.height;
     if(editMode==="polygon"){
@@ -278,7 +295,7 @@ $("setMeters").onclick=()=>{
   if(!a || !b || !(meters>0 && meters<=2000)){tell("Введите длину отрезка в метрах от 0 до 2000.");return;}
   const px=Math.hypot(a[0]-b[0],a[1]-b[1]);if(px<3){tell("Отметьте более длинный отрезок.");return;}
   state.scale=meters/px;state.scaleEvidence=meters+" м по отмеченному вами отрезку.";state.measuring=false;$("meterBox").hidden=true;
-  state.layer=true;clearDesign();if(manual.active && !manual.outlines.length)startOutline();refresh();tell("Масштаб применён.");
+  state.layer=true;clearDesign();if(manual.active && !state.review && !manual.base && !manual.outlines.length)startOutline();refresh();tell("Масштаб применён.");
 };
 $("grid").onclick=()=>{if(!state.grid)return;resetEdit();state.scale=1/state.grid;state.scaleEvidence="1 метр на клетку, подтверждено вами.";state.measuring=false;state.points=[];$("meterBox").hidden=true;state.layer=true;clearDesign();refresh();tell("Масштаб применён по сетке.");};
 bindManual();

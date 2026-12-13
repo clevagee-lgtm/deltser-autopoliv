@@ -1,8 +1,8 @@
 // Confirmed outlines are the source of the planning mask. Later outlines take
 // precedence in overlaps; rebuilding restores what lay beneath a removed one.
-const manual={active:false, outlines:[], history:[], draft:null, editing:-1, vertex:-1};
+const manual={active:false, base:null, outlines:[], history:[], draft:null, editing:-1, vertex:-1};
 function setupManual(active){
-  Object.assign(manual,{active,outlines:[],history:[],draft:null,editing:-1,vertex:-1});
+  Object.assign(manual,{active,base:null,outlines:[],history:[],draft:null,editing:-1,vertex:-1});
   document.body.classList.toggle("manual-plan",active);
   $("manual").hidden=!active;
   $(active?"scaleSlot":"scaleHome").append($("scaleTools"));
@@ -19,7 +19,7 @@ function fittedDraft(points,snapToAxes=true){
 }
 function manualControls(){
   const {draft,outlines,editing,vertex}=manual;
-  $("manualActions").hidden=!state.scale || state.measuring;
+  $("manualActions").hidden=!state.scale || state.measuring || Boolean(state.review);
   $("guide").textContent=state.measuring || !state.scale ? (state.points.length===2?"Введите длину отрезка в метрах.":state.points.length?"Отметьте второй конец известного отрезка.":"Отметьте два конца отрезка, длину которого знаете.") :
     editing>=0?(vertex<0?"Нажмите на вершину, которую хотите передвинуть.":"Укажите новое место вершины.") :
     draft?"Отметьте углы газона по порядку и замкните контур.":"Добавьте следующий контур или выберите существующий для правки.";
@@ -45,7 +45,7 @@ function endOutline(){
 }
 function rebuildOutlines(){
   const {width,height}=state.map;
-  let map={width,height,ids:new Int32Array(width*height).fill(-1),regions:[]};
+  let map=manual.base||{width,height,ids:new Int32Array(width*height).fill(-1),regions:[]};
   for(const {points,kind,align} of manual.outlines){
     const corners=kind===1 ? fittedDraft(points,align) : null;
     const mask=polygonMask(align && corners ? corners : points,width,height);

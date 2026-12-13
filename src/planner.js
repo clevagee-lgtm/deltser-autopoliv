@@ -581,7 +581,7 @@ function calculateLayout(minInside){
 }
 function generate(){
   clearDesign();
-  if(state.scale)state.design=calculateLayout(.88);
+  if(state.scale && !state.review)state.design=calculateLayout(.88);
 }
 function comparableLayouts(base,candidates){
   const viable=[base,...candidates.filter(d=>d.hit>=base.hit && d.spacing.missing<=base.spacing.missing
@@ -672,6 +672,7 @@ function headCSV(){
 function designControls(){
   const d=$("design");d.replaceChildren();
   const title=document.createElement("h2");title.textContent="Эскиз полива";d.append(title);
+  if(state.review){d.append("Сначала подтвердите предложенные контуры или разметьте участок вручную.");return;}
   const note=document.createElement("p");note.className="note";note.textContent="Рабочее давление на сопле: 2,8 бар для MP Rotator и 2,1 бар для коротких форсунок 4A и 6A. Стандартные MP, MP-800SR, 4A и 6A группируются по зонам отдельно.";d.append(note);
   if(!state.scale){d.append("После задания масштаба здесь появится расстановка.");return;}
   if(!state.design)generate();

@@ -6,6 +6,10 @@
 <figure id="introDemo"><canvas id="walkthrough" width="860" height="500" role="img" aria-label="Учебный план. После обводки на каждом из двух газонов появляются секторы полива."></canvas><figcaption><span id="scene">Учебный участок с двумя газонами</span><button id="playIntro">Пауза</button></figcaption></figure></section>
 <p id="status" role="status">Можно также перетащить файл на страницу.</p>
 <div id="workspace" hidden><div class="layout"><section class="board"><div class="toolbar"><div><button id="original">Оригинал</button><button id="overlay" aria-pressed="true">Разметка</button></div><button id="demo">Пример участка</button></div>
+<section id="sourceReview" class="source-review" hidden aria-labelledby="reviewTitle">
+<h2 id="reviewTitle">Проверьте контуры с исходного плана</h2><p id="reviewSummary"></p>
+<p>Заливка — подсказка, не готовый проект. Если что-то не совпадает или не отмечено, выберите ручную разметку.</p>
+<div class="group"><button class="primary" id="acceptSource">Подтвердить контуры</button><button id="manualSource">Разметить вручную</button></div></section>
 <p id="planResult" aria-live="polite"></p><section id="manual" hidden>
 <p id="guide" role="status"></p><small id="firstTime"></small><div id="scaleSlot"></div>
 <div id="manualActions" hidden>
@@ -37,6 +41,7 @@ const CSV=/*CSV*/;
 /*CATALOG*/
 /*RECOGNITION*/
 /*CONTOURS*/
+/*SOURCE_REVIEW*/
 /*PLANNER*/
 /*INPUT*/
 /*MANUAL*/

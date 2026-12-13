@@ -66,14 +66,28 @@ async function readPdf(file){
     const page=await doc.getPage(1),size=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(3,1600/Math.max(size.width,size.height))});
     const c=document.createElement("canvas");c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
     await page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
-    const words=[];
+    const words=[],ink=c.getContext("2d").getImageData(0,0,c.width,c.height).data;
     for(const item of (await page.getTextContent()).items){if(!item.str)continue;
       const [x,y]=vp.convertToViewportPoint(item.transform[4],item.transform[5]);
-      words.push({text:item.str,x:(x+item.width*vp.scale/2)/c.width,y:(y-item.height*vp.scale/2)/c.height});
+      const midX=x+item.width*vp.scale/2,midY=y-item.height*vp.scale/2;
+      const halfX=Math.max(2,item.width*vp.scale*.48),halfY=Math.max(2,item.height*vp.scale*.47);
+      let dark=0,light=0;
+      if(midX-halfX>=0 && midX+halfX<c.width && midY-halfY>=0 && midY+halfY<c.height){
+        for(let sy=Math.ceil(midY-halfY);sy<=Math.floor(midY+halfY);sy++){
+          for(let sx=Math.ceil(midX-halfX);sx<=Math.floor(midX+halfX);sx++){
+            const i=4*(sy*c.width+sx);
+            if(ink[i+3]<245)continue;
+            const high=Math.max(ink[i],ink[i+1],ink[i+2]);
+            if(high<100)dark++;else if(high>135)light++;
+          }
+        }
+      }
+      const visible=dark>=3 && light>=6 && dark>=.025*(dark+light) && dark<=.65*(dark+light);
+      words.push({text:item.str,x:midX/c.width,y:midY/c.height,visible});
     }
     const line=words.map(w=>w.text).join(" ");
     const match=line.match(/(?:1\s*)?клетк[аи]\s*[-–—=]\s*(\d+(?:[.,]\d+)?)\s*(?:метр|м\b)/iu);
-    return {image:c,meta:{words,gridUnit:match?Number(match[1].replace(",",".")):null,mode:"PDF · лист 1 из "+doc.numPages,method:"Цветовые области и текстовый слой первой страницы. Условные обозначения на плане могут требовать уточнения."}};
+    return {image:c,meta:{words,sourceWords:words,gridUnit:match?Number(match[1].replace(",",".")):null,mode:"PDF · лист 1 из "+doc.numPages,method:"Цветовые области и текстовый слой первой страницы. Условные обозначения на плане могут требовать уточнения."}};
   }finally{await doc.destroy();}
 }
 async function initializeInputs(){
