@@ -28,12 +28,17 @@ function sectorPath(h,s){
   return `M${p.join(' ')} L${edge(h.start)} A${r} ${r} 0 ${h.arc>180?1:0} 1 ${edge(h.start+h.arc)}Z`
 }
 const circle=(q,r,fill,stroke,w,attrs='')=>`<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" ${attrs}/>`
+const groupName=h=>h.box?'Полосовые':h.name
+const ink=h=>h.box?'#ad530f':h.series==='MP800'?'#00725d':'#006caf'
+let model=''
 function sprayPath(h,s,unit,selected,dim=false){
-  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':'#007fc6'}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
+  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':ink(h)}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':h.box?'#ff942a':h.series==='MP800'?'#0fb998':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
 }
 function marker(h,s,unit,n,sel,number=true){
-  const [x,y]=mul(h.p,s),r=unit*(number?(n>99?13:10):5.9)
-  return `<g data-head="${n}" role="button" aria-label="Сопло ${n}" tabindex="0">${circle([x,y],r+unit,'#fff',sel?'#002156':'#005999',unit)}${circle([x,y],r-unit*.8,sel?'#073043':'#006caf','white',unit*.7)}${number?`<text x="${x}" y="${y+3.8*unit}" font-size="${11*unit}" fill="white" text-anchor="middle" font-family="Arial" font-weight="bold">${n}</text>`:''}</g>`
+  const [x,y]=mul(h.p,s)
+  const density=Math.min(1,Math.max(.77,h.closest*s/(23*unit)))
+  const r=unit*(number?(n>99?13:10)*density:5.9)
+  return `<g data-head="${n}" role="button" aria-label="Сопло ${n}" tabindex="0">${circle([x,y],r+unit,'#fff',sel?'#002156':ink(h),unit)}${circle([x,y],r-unit*.8,sel?'#073043':ink(h),'white',unit*.7)}${number?`<text x="${x}" y="${y+3.8*unit*density}" font-size="${11*unit*density}" fill="white" text-anchor="middle" font-family="Arial" font-weight="bold">${n}</text>`:''}</g>`
 }
 const drawing=garden()
 const heroResults=exampleLawns.map(p=>Irrigation.design(p.map(q=>mul(q,1/20))))
@@ -68,7 +73,7 @@ $('pause').onclick=()=>{running=!running;epoch=performance.now();play()}
 epoch-=6700;play()
 let source=null,docState=null,prev=[],future=[],mode='',draft=[],editing=-1,moving=null,chosen=-1,focusHead=0,zone=-1,zoom=1,cal=[],view=null,modified=false,loading=false
 function setMode(next=''){
-  mode=next;draft=[];moving=null;editing=-1;cal=[];focusHead=0;zone=-1;issue()
+  mode=next;model='';draft=[];moving=null;editing=-1;cal=[];focusHead=0;zone=-1;issue()
 }
 function cleanProject(d){
   if(!d||!Array.isArray(d.shapes)||d.shapes.length>70||d.scale!==null&&(!Number.isFinite(d.scale)||d.scale<.00001||d.scale>50))throw Error('Проверьте масштаб и число контуров.')
@@ -180,6 +185,19 @@ $('demo').onclick=async()=>{
   const image=await decode(canvas.toDataURL())
   loadWorkspace(image,'Учебный участок 34 × 24 м',{shapes:[],scale:1/40,paths:false,flow:''})
 }
+// Example geometry only. The demo follows the same calculation path as a saved lawn.
+$('mixedDemo').onclick=async()=>{
+  const im=await decode('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawing))
+  const canvas=document.createElement('canvas')
+  const x=430,y=37,w=290,h=172,s=6
+  canvas.width=w*s;canvas.height=h*s
+  canvas.getContext('2d').drawImage(im,2*x,2*y,w*2,h*2,0,0,canvas.width,canvas.height)
+  const image=await decode(canvas.toDataURL())
+  const outline=[[0.642,0.295],[5.277,0.482],[5.325,4.692],[9.004,4.917],[9.372,0.352],[11.451,0.509],[11.483,5.558],[0.843,5.421]]
+  const points=outline.map(([u,v])=>[(455-x+20*u)*s,(62-y+20*v)*s])
+  loadWorkspace(image,'Учебный газон разной ширины',{shapes:[{type:'lawn',points}],scale:1/(20*s),paths:false,flow:''})
+  chosen=0;refresh()
+}
 $('save').onclick=()=>{
   if(mode&&draft.length||cal.length)return issue('Сначала завершите или отмените текущее действие.')
   download('Deltser-plan.json',JSON.stringify({version:2,name:source.name,image:source.src,plan:docState}),'application/json')
@@ -285,7 +303,7 @@ function place(e){
     let n=Number(e.target.closest('[data-head]')?.dataset.head)
     if(n)return focus(n)
     const b=e.target.closest('[data-shape]')
-    chosen=b?Number(b.dataset.shape):-1;focusHead=0;zone=-1;refresh()
+    model='';chosen=b?Number(b.dataset.shape):-1;focusHead=0;zone=-1;refresh()
   }
 }
 $('drawing').onclick=place
@@ -313,7 +331,7 @@ function paint(){
     let col=colors[sh.type],attrs='data-shape="'+i+'" fill-opacity=".12" '+(sh.type==='drip'?'stroke-dasharray="'+(7*u)+' '+(4*u)+'"':'')
     out+=polyline(sh.points,col,u*(i===chosen?2.7:1.7),col,'',attrs)
   })
-  const active=view.zones?.items[zone]?.ids
+  const active=model?view.heads.flatMap((h,i)=>groupName(h)===model&&(chosen<0||h.i===chosen)?[i]:[]):view.zones?.items[zone]?.ids
   let points=''
   for(const d of view.lawns){
     if(d.i===editing)continue
@@ -349,6 +367,29 @@ function paint(){
 }
 $('numbers').onchange=$('spray').onchange=paint
 new ResizeObserver(()=>{if(source)paint()}).observe($('sheet'))
+function modelLegend(scope){
+  const groups=new Map()
+  for(const d of scope)for(const h of d.heads){
+    const id=groupName(h)
+    if(!groups.has(id))groups.set(id,[])
+    groups.get(id).push(h)
+  }
+  if(groups.size<2)return ''
+  const lines=Array.from(groups.entries()).sort((a,b)=>Number(!!a[1][0].box)-Number(!!b[1][0].box)||b[1][0].r-a[1][0].r)
+  const row=([name,heads])=>{
+    const h=heads[0],rs=heads.map(g=>g.r)
+    const min=fmt(Math.min(...rs)),max=fmt(Math.max(...rs))
+    const desc=h.box?[...new Set(heads.map(size))].join(' / '):'Радиус '+min+(min===max?'':'–'+max)+' м'
+    return '<button type="button" style="--inkColor:'+ink(h)+'" data-model="'+name+'" aria-pressed="'+(model===name)+'" '+(mode?'disabled':'')+'><i></i><span>'+name+'<small>'+desc+'</small></span><b>'+heads.length+' шт.</b></button>'
+  }
+  return '<div class="mix"><h3>Подбор сопел</h3>'+lines.map(row).join('')+'<p class="fine">'+(model?'Повторное нажатие покажет все сопла.':'Нажмите на модель, чтобы выделить её на плане.')+'</p></div>'
+}
+$('summary').onclick=e=>{
+  const b=e.target.closest('[data-model]')
+  if(!b||mode)return
+  model=model===b.dataset.model?'':b.dataset.model
+  focusHead=0;zone=-1;refresh()
+}
 function render(){
   const {lawns,heads}=view
   const selected=lawns.find(d=>d.i===chosen)
@@ -363,7 +404,8 @@ function render(){
     <p class="fine">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
     ${docState.lessSpill?'<p class="fine">Обычный вариант — '+scope.reduce((n,d)=>n+d.baseline.count,0)+' шт., за контуром ≈ '+fmt(scope.reduce((n,d)=>n+d.baseline.spill,0))+' м². Если показатели совпадают, подходящего улучшения нет.</p>':''}
     <p class="fine">Взаимный долив у ${scope.reduce((n,d)=>n+d.links.length-d.broken.length,0)} из ${scope.reduce((n,d)=>n+d.links.length,0)} назначенных пар. ${selected?selected.style+'.':''}</p>
-    ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
+    ${modelLegend(scope)}
+        ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
     <p class="fine">Геометрия по сетке с шагом до ${fmt(Math.ceil(Math.max(...scope.map(d=>d.step))*100))} см. Равномерность осадков не измерялась.</p>`:
     '<h2>'+(docState.scale?'Обведите газон':'Задайте масштаб')+'</h2><p class="fine">'+(docState.scale?'По углам и сторонам газона появятся дождеватели. Для дорожек и клумб добавьте отдельные контуры.':'Для точности используйте длинную сторону забора или размерную линию чертежа. Затем отметьте границы газона.')+'</p>'
   show('shapeList',!!docState.shapes.length)
@@ -378,7 +420,7 @@ function inspect(){
   if(!h)return
   const reaches=h.incoming.map(i=>i+1+h.off)
   const links=h.neighbours.map(i=>i+1+h.off)
-  const text=h.box?'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.':
+  const text=h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
     h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Промежуточная позиция делит длинную сторону на равные шаги.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
   $('detail').innerHTML=`<h3>№ ${h.n} · ${h.role}</h3><b>${h.sku}</b><p>${text}</p>
   <p>${h.box?size(h):'Сектор '+fmt(h.arc,1)+'°, радиус '+size(h)+'. До дальнего из назначенных соседей '+fmt(h.need)+' м.'}</p>
@@ -410,7 +452,7 @@ function hydraulic(){
 }
 $('zones').onclick=e=>{
   if(e.target.dataset.zone==null)return
-  zone=zone===+e.target.dataset.zone?-1:+e.target.dataset.zone;focusHead=0;inspect();hydraulic();paint()
+  model='';zone=zone===+e.target.dataset.zone?-1:+e.target.dataset.zone;focusHead=0;refresh()
 }
 $('flow').oninput=e=>{zone=-1;modified=true;docState={...docState,flow:e.target.value};hydraulic();paint()}
 $('rows').onclick=e=>{
@@ -433,13 +475,14 @@ $('csv').onclick=()=>{
 let printState
 window.onbeforeprint=()=>{
   if(!source)return
-  printState=[chosen,focusHead,zone,$('numbers').checked,$('spray').checked]
+  printState=[chosen,focusHead,zone,$('numbers').checked,$('spray').checked,model]
+  model=''
   chosen=-1;focusHead=0;zone=-1;$('numbers').checked=$('spray').checked=true
   $('printNote').textContent=source.name+' · Предварительный эскиз. Давление указано на сопле. Масштаб печати свободный.'
   refresh()
 }
 window.onafterprint=()=>{
   if(!printState)return
-  ;[chosen,focusHead,zone,$('numbers').checked,$('spray').checked]=printState;printState=null;refresh()
+  ;[chosen,focusHead,zone,$('numbers').checked,$('spray').checked,model]=printState;printState=null;refresh()
 }
 $('print').onclick=()=>window.print()

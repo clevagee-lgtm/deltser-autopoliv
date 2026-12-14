@@ -1,11 +1,11 @@
 {
   "name": "deltser-autopoliv-v2",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "scripts": {
     "build": "node build.cjs",
-    "test": "node --test tests/engine.test.cjs",
-    "test:browser": "node tests/smoke.cjs",
+    "test": "node --test tests/engine.test.cjs tests/mixed.test.cjs",
+    "test:browser": "node tests/smoke.cjs && node tests/mixed-browser.cjs",
     "test:pdf": "node tests/batch.cjs"
   },
   "dependencies": {

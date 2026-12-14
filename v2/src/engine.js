@@ -1,6 +1,7 @@
 const Irrigation=(()=>{
   const G=typeof require==='function'?require('./geometry.js'):Geo
   const C=typeof require==='function'?require('./catalog.js'):Catalog
+  const Parts=typeof require==='function'?require('./parts.js'):LawnParts
   const {E,rad,mod,dist,lerp,area,bounds,inside,strict,contains,boundary,angle,next,sector,intersects,rot,add,sub,mul}=G
   const ceil=x=>Math.ceil(x-1e-7)
   const cap=320
@@ -150,6 +151,33 @@ const Irrigation=(()=>{
     m.style='Углы и периметр'
     return m
   }
+  function fit(pos,need,series,blocked,softLimit){
+    let arc=pos.arc
+    if(arc<90&&series!=='MP800'&&arc>=45&&(arc<82||need<4.1))arc=pos.arc
+    else if(arc<90)arc=90
+    else if(arc>270&&arc<360)arc=360
+    let start=mod(pos.start-(arc-pos.arc)/2)
+    const options=(series==='auto'?[...C.options(arc,'MP'),...C.options(arc,'MP800')]:C.options(arc,series)).sort((a,b)=>a.nominal-b.nominal||a.flow-b.flow)
+    let best=null,bestScore=Infinity
+    for(let item of options){
+      if(item.name==='MP-CORNER'&&arc>=90)continue
+      const max=Math.min(item.nominal,softLimit)
+      if(max<item.min-E)continue
+      let r=Math.max(item.min,Math.min(max,Math.ceil((need-1e-7)*100)/100))
+      let h={...pos,...item,r,start,arc,need}
+      const allowed=h=>!blocked.some(p=>intersects(h,p))
+      if(!allowed(h)){
+        if(!allowed({...h,r:item.min}))continue
+        let lo=item.min,hi=r
+        for(let j=0;j<17;j++){const mid=(lo+hi)/2;if(allowed({...h,r:mid}))lo=mid;else hi=mid}
+        h.r=Math.floor(lo*100)/100
+        if(h.r<item.min-E)continue
+      }
+      const score=1000*Math.max(0,need-h.r)+Math.max(0,h.r-need)+item.nominal*.003
+      if(score<bestScore){bestScore=score;best=h}
+    }
+    return best
+  }
   function nozzles(m,series,blocked,softLimit){
     const needs=m.points.map(()=>0)
     m.links.forEach(([i,j])=>{let d=dist(m.points[i].p,m.points[j].p);needs[i]=Math.max(needs[i],d);needs[j]=Math.max(needs[j],d)})
@@ -158,32 +186,9 @@ const Irrigation=(()=>{
     for(let i=0;i<m.points.length;i++){
       const pos=m.points[i],need=needs[i]
       if(need<E){bad++;continue}
-      let arc=pos.arc
-      if(arc<90&&series==='MP'&&arc>=45&&(arc<82||need<4.1))arc=pos.arc
-      else if(arc<90)arc=90
-      else if(arc>270&&arc<360)arc=360
-      let start=mod(pos.start-(arc-pos.arc)/2)
-      const options=C.options(arc,series).sort((a,b)=>a.nominal-b.nominal||a.flow-b.flow)
-      let best=null,bestScore=Infinity
-      for(let item of options){
-        if(item.name==='MP-CORNER'&&arc>=90)continue
-        const max=Math.min(item.nominal,softLimit)
-        if(max<item.min-E)continue
-        let r=Math.max(item.min,Math.min(max,Math.ceil((need-1e-7)*100)/100))
-        let h={...pos,...item,r,start,arc,need}
-        const allowed=h=>!blocked.some(p=>intersects(h,p))
-        if(!allowed(h)){
-          if(!allowed({...h,r:item.min}))continue
-          let lo=item.min,hi=r
-          for(let j=0;j<17;j++){const mid=(lo+hi)/2;if(allowed({...h,r:mid}))lo=mid;else hi=mid}
-          h.r=Math.floor(lo*100)/100
-          if(h.r<item.min-E)continue
-        }
-        const score=1000*Math.max(0,need-h.r)+Math.max(0,h.r-need)+item.nominal*.003
-        if(score<bestScore){bestScore=score;best=h}
-      }
+      const best=fit(pos,need,series,blocked,softLimit)
       if(!best){bad++;continue}
-      if(pos.arc<45||arc-pos.arc>12)flags.push('Угол выходит за диапазон выбранного сопла.')
+      if(pos.arc<45||best.arc-pos.arc>12)flags.push('Угол выходит за диапазон выбранного сопла.')
       ids[i]=heads.length;heads.push(best)
     }
     const links=m.links.map(([i,j])=>[ids[i],ids[j]]).filter(([i,j])=>i!=null&&j!=null)
@@ -218,7 +223,7 @@ const Irrigation=(()=>{
       if(i===j)continue
       const h=heads[i],g=heads[j],d=dist(h.p,g.p)
       if(d>E&&sector(h,g.p))g.incoming.push(i)
-      if(i<j&&d<.49*Math.min(h.r,g.r)&&!h.box)near++
+      if(i<j&&d<((h.box||g.box) ? .35 : .49*Math.min(h.r,g.r)))near++
     }
     m.broken=[]
     for(let [i,j] of links){
@@ -378,6 +383,130 @@ const Irrigation=(()=>{
     if(m.heads.some(h=>band.heads.some(k=>dist(h.p,k.p)<.35)))return null
     return {...m,style:'Полоса и периметр',heads:[...band.heads,...m.heads],links:[...band.links,...m.links.map(e=>e.map(i=>i+offset))]}
   }
+  // A narrow connector can be shorter than a nominal corner strip. Try
+  // both long banks. Keep the full, untrimmed catalogue footprint on the plan.
+  function stripBanks(q,blocked){
+    const sets=[]
+    for(let k=0;k<4;k++){
+      const a=q[k],b=next(q,k),c=q[(k+2)%4],d=q[(k+3)%4],len=dist(a,b)
+      const bearing=angle(a,b),u=mul(sub(b,a),1/len)
+      const depth=v=>u[0]*(v[1]-a[1])-u[1]*(v[0]-a[0])
+      const width=Math.max(depth(c),depth(d))
+      if(width>1.5+E||len<2.7||len<2*width||Math.min(depth(c),depth(d))<.35)continue
+      const world=(x,y)=>add(a,rot([x,y],bearing*rad))
+      for(const row of C.strips){
+        if(row.w+E<width)continue
+        const n=ceil(len/row.l)
+        if(n>36)continue
+        const heads=[],links=[]
+        for(let j=0;j<=n;j++){
+          const x=len*j/n,x0=j?x-row.l:x,x1=j<n?x+row.l:x
+          const name=j===0?'MP-RCS-515':j===n?'MP-LCS-515':'MP-SS-530'
+          const box=[world(x0,0),world(x1,0),world(x1,row.w),world(x0,row.w)]
+          heads.push({p:world(x,0),box,name,sku:name,series:'Strip',bar:row.bar,
+            role:j===0||j===n?'Торец полосы':'Середина полосы',r:row.l,arc:0,start:mod(bearing+90),
+            width:row.w,length:x1-x0,flow:j===0||j===n?row.end:row.side,bank:true})
+          if(j)links.push([j-1,j])
+        }
+        if(heads.every(h=>!blocked.some(v=>intersects(h,v))))sets.push({heads,links,style:'Полоса',bad:0,flags:[]})
+      }
+    }
+    return sets
+  }
+
+  function partOptions(q,blocked){
+    const choices=[],seen=new Set(),grids=new Set()
+    const width=Math.max(dist(q[0],q[1]),dist(q[2],q[3]))
+    const height=Math.max(dist(q[1],q[2]),dist(q[3],q[0]))
+    function save(m){
+      if(!m||m.bad||m.flags.length||!m.heads.length)return
+      const sig=m.heads.map(h=>[...h.p,h.r,h.start,h.arc,h.bar,h.sku].join(',')).join('/')
+      if(seen.has(sig))return
+      seen.add(sig)
+      const audit=auditLinks(m)
+      if(m.broken.length||audit.missing||audit.unpaired||audit.near)return
+      const s=sample(q,[],m.heads,false)
+      if(s.coverage<99.9)return
+      const regimes=new Set(m.heads.map(h=>h.series+h.bar))
+      const rank=m.heads.length+25*s.spill/Math.max(s.area,4)+.4*(regimes.size-1)
+      choices.push({m,rank})
+    }
+    for(const m of stripBanks(q,blocked))save(m)
+    const smallest=(ceil(width/10.7)+1)*(ceil(height/10.7)+1)
+    for(const target of [10.7,9.1,6.7,6.1,5.8,4.5,4.1,3.1,3,2.6,2.25,2.05]){
+      const nx=ceil(width/target),ny=ceil(height/target),id=nx+'x'+ny
+      if(grids.has(id)||(nx+1)*(ny+1)>Math.min(100,4*smallest))continue
+      grids.add(id)
+      const m=quad(q,target)
+      if(!m)continue
+      for(const family of ['MP','MP800','auto'])save(nozzles(m,family,blocked,10.7))
+    }
+    choices.sort((a,b)=>a.rank-b.rank)
+    const selected=[],layouts=new Set()
+    for(const opt of choices){
+      const h=opt.m.heads[0]
+      const key=h.box?'bank'+h.start:'grid'+opt.m.heads.length
+      if(layouts.has(key))continue
+      layouts.add(key)
+      selected.push(opt)
+      if(selected.length>=3)break
+    }
+    return selected
+  }
+  // If two panels share a corner, a single real nozzle must cover the
+  // union of the two cones and reach the original neighbours on both sides.
+  function mergeCorner(a,b,blocked){
+    if(a.box||b.box)return null
+    const ab=mod(b.start-a.start),ba=mod(a.start-b.start)
+    const x=Math.max(a.arc,ab+b.arc),y=Math.max(b.arc,ba+a.arc)
+    let arc=Math.min(x,y,360)
+    if(Math.abs(arc-Math.round(arc))<1e-6)arc=Math.round(arc)
+    const pos={p:a.p,start:x<=y?a.start:b.start,arc,role:arc>185?'Выемка':'Край'}
+    const h=fit(pos,Math.max(a.need,b.need),'auto',blocked,10.7)
+    return h&&h.r>=h.need-E&&h.arc-arc<12? h:null
+  }
+  function combine(a,b,blocked){
+    const heads=a.heads.slice(),links=a.links.slice(),ids=[]
+    for(const h of b.heads){
+      const i=a.heads.findIndex(g=>dist(h.p,g.p)<.35)
+      if(i<0){ids.push(heads.length);heads.push(h);continue}
+      if(dist(h.p,heads[i].p)>1e-6)return null
+      const merged=mergeCorner(heads[i],h,blocked)
+      if(!merged)return null
+      ids.push(i);heads[i]=merged
+    }
+    for(const [x,y] of b.links){
+      const i=ids[x],j=ids[y]
+      if(i===j)return null
+      if(!links.some(([u,v])=>u===i&&v===j||u===j&&v===i))links.push([i,j])
+    }
+    return {heads,links,bad:0,flags:[],style:'Разный шаг по частям газона'}
+  }
+  function multipart(p,blocked,consider){
+    const cache=new Map(),layouts=Parts.partitions(p)
+    for(const parts of layouts){
+      let beam=[{m:{heads:[],links:[]},rank:0}]
+      for(const q of parts){
+        const key=Parts.key(q)
+        if(!cache.has(key))cache.set(key,partOptions(q,blocked))
+        const pairs=[]
+        for(const a of beam)for(const b of cache.get(key)){
+          const m=combine(a.m,b.m,blocked)
+          if(m&&m.heads.length<=cap)pairs.push({m,rank:a.rank+b.rank})
+        }
+        beam=pairs.sort((a,b)=>a.rank-b.rank).slice(0,6)
+        if(!beam.length)break
+      }
+      for(const {m} of beam){
+        // Link audits belong to the final variant, never mutate a cached panel.
+        const copy={...m,heads:m.heads.map(h=>({...h})),parts:parts.length}
+        if(copy.heads.some(h=>!contains(h.p,p)))continue
+        const a=auditLinks(copy)
+        if(a.near||a.missing||a.unpaired||copy.broken.length)continue
+        consider(copy)
+      }
+    }
+  }
   function design(poly,exclusions=[],opt={}){
     for(const p of [poly,...exclusions.map(s=>s.poly)]){
       const error=G.validate(p)
@@ -403,9 +532,12 @@ const Irrigation=(()=>{
       Object.assign(m,auditLinks(m))
       const s=sample(p,voids,m.heads,false)
       const norm=Math.max(s.area,1),n=m.heads.length
+      // A second precipitation rate means another supply group. Use it
+      // where it reduces the count or improves the footprint on this lawn.
+      const regimes=new Set(m.heads.map(h=>h.series+' '+h.bar)).size
       const cost=n*1.9+8*m.near+7*m.unpaired+19*m.broken.length+50*m.missing+25*m.bad+
         (100-s.coverage)*29+Math.max(0,95-s.overlap)*.25+(convex?96:175)*s.spill/norm+
-        (m.heads[0]?.series==='MP800'?1.5:0)+m.flags.length*6
+        (m.heads.some(h=>h.series==='MP800')?1.5:0)+2.5*Math.max(0,regimes-1)+m.flags.length*6
       variants.push({m,cost,off:s.spill,dry:s.dry})
       if(cost<bestScore){best=m;bestScore=cost}
     }
@@ -445,22 +577,44 @@ const Irrigation=(()=>{
           }
         }
         for(const m of candidates){
-        if(!m||m.points.length>cap)continue
-        for(const family of ['MP','MP800']){
-          if(target>6.7&&family==='MP800'&&Math.min(r-l,b-t)>6.7)continue
-          consider(nozzles(m,family,blocked,10.7))
-          if(!convex)consider(nozzles(m,family,blocked,target))
+          if(!m||m.points.length>cap)continue
+          // Even when an outline cannot be split into panels, let different
+          // radii use both catalogue families. Group supply only after design.
+          for(const family of ['MP','MP800','auto']){
+            if(target>6.7&&family==='MP800'&&Math.min(r-l,b-t)>6.7)continue
+            consider(nozzles(m,family,blocked,10.7))
+            if(!convex)consider(nozzles(m,family,blocked,target))
+          }
+        }
+      }
+    }
+    if(!convex&&!voids.length)multipart(p,blocked,consider)
+    // Prefer the smaller complete layout when the alternatives have similar
+    // coverage and overspray. Never trade a real exclusion or broken link for it.
+    if(best&&!convex){
+      const base=variants.find(q=>q.m===best)
+      const quality=m=>!m.bad&&!m.missing&&!m.unpaired&&!m.broken.length&&!m.near&&!m.flags.length
+      const smaller=variants.filter(q=>q.m.heads.length<best.heads.length&&q.m.heads.length&&quality(q.m)&&
+        q.dry<=base.dry+E&&q.off<=base.off+.1*Math.abs(area(p)))
+        .sort((x,y)=>x.m.heads.length-y.m.heads.length||x.cost-y.cost)
+      if(smaller.length){
+        const before=sample(p,voids,best.heads,true)
+        for(const q of smaller.slice(0,6)){
+          const after=sample(p,voids,q.m.heads,true)
+          if(after.dry<=before.dry+E&&after.overlap>=Math.min(before.overlap,97)-E&&
+             after.spill<=before.spill+Math.min(.08,.04*(best.heads.length-q.m.heads.length))*before.area+E){
+            best=q.m;break
           }
         }
       }
     }
     if(opt.lessSpill&&best){
       const base=variants.find(q=>q.m===best)
-      const alt=variants.filter(q=>q.m.heads.length<=Math.ceil(best.heads.length*1.35)&&q.dry<=base.dry+E&&q.m.broken.length<=best.broken.length&&q.m.missing<=best.missing&&q.m.near<=best.near&&q.m.bad<=best.bad&&q.off<base.off-E)
+      const alt=variants.filter(q=>q.m.heads.length<=Math.ceil(best.heads.length*1.35)&&q.dry<=base.dry+E&&q.m.broken.length<=best.broken.length&&q.m.missing<=best.missing&&q.m.near<=best.near&&q.m.bad<=best.bad&&q.m.unpaired<=best.unpaired&&q.m.flags.length<=best.flags.length&&q.off<base.off-E)
         .sort((a,b)=>a.off-b.off||a.cost-b.cost)[0]
       if(alt){
         const old=sample(p,voids,best.heads,true),now=sample(p,voids,alt.m.heads,true)
-        if(now.dry<=old.dry+E&&now.spill<old.spill-E)best=alt.m
+        if(now.dry<=old.dry+E&&now.spill<old.spill-E&&now.overlap>=Math.min(old.overlap,97)-E)best=alt.m
       }
     }
     if(!best)best={heads:[],links:[],broken:[],near:0,unpaired:0,missing:0,bad:1,flags:[],style:'Без расстановки'}
@@ -478,7 +632,8 @@ const Irrigation=(()=>{
     if(!convex&&best.style!=='Сетка по контуру')warnings.add('Сложный контур. Проверьте поперечный шаг и сектор каждого угла.')
     if(report.area<.05)warnings.add('Газон исключён полностью или слишком мал.')
     if(best.heads.some(h=>blocked.some(v=>intersects(h,v))))throw Error('Есть пересечение с защищённой областью.')
-    const world=h=>({...h,p:toWorld(h.p),start:mod(h.start+a),box:h.box?.map(toWorld)})
+    const world=h=>({...h,p:toWorld(h.p),start:mod(h.start+a),box:h.box?.map(toWorld),
+      closest:best.heads.reduce((v,g)=>g===h?v:Math.min(v,dist(h.p,g.p)),Infinity)})
     return {...best,...report,dots:report.dots.map(toWorld),heads:best.heads.map(world),warnings:[...warnings]}
   }
   function zones(heads,flow){
