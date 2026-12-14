@@ -48,11 +48,15 @@ th,td{padding:10px;border-bottom:1px solid var(--line)}th{background:#f1f6f4;fon
 dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min(92vw,650px);padding:26px}dialog form{float:right}dialog p,dialog li{margin:12px 0}dialog::backdrop{background:#10232177}dialog a{color:var(--green)}
 #toast{position:fixed;z-index:50;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 19px;border-radius:12px;box-shadow:0 4px 20px #0002;width:max-content;max-width:90vw}
 #printNote{display:none}
+#mixedDemo{margin:6px auto 0;width:100%;font-size:.96rem}#mixedDemo span{font-size:1.15rem}.pitch #mixedDemo+.privacy{margin-top:9px}
+.mix{margin:14px 0 10px}.mix h3{font-size:1rem;margin:0 0 7px}.mix button{display:grid;grid-template-columns:10px 1fr auto;width:100%;margin-bottom:5px;gap:7px;text-align:left;align-items:center;padding:8px 9px;border:1px solid var(--line);font-size:.9rem;font-weight:600}
+.mix i{background:var(--inkColor);height:10px;width:10px;border-radius:50%}.mix small{display:block;color:var(--muted);margin-top:2px;font-size:.81rem;font-weight:400}.mix button[aria-pressed=true]{border-color:var(--inkColor);background:#f2f8f6}.mix button b{white-space:nowrap}.mix .fine{font-size:.84rem}
 @media(max-width:1080px){.workspace{grid-template-columns:minmax(0,1fr) 307px;gap:10px}.bar,main{width:96%}#intro{gap:32px}#types{width:100%}.guide{font-size:.95rem}.legend{gap:15px}#toolbar{padding:7px}#toolbar button{padding:7px}.pitch h1{font-size:2.65rem}}
 @media(max-width:850px){.workspace{display:block}aside{margin-top:12px}#intro{display:flex;flex-direction:column;max-width:620px;padding:36px 12px;gap:30px}.illustration,.pitch{width:100%}.pitch .big{max-width:none}.measureline{grid-template-columns:repeat(4,1fr)}.subbrand,header .division{display:none}.bar{height:62px}#types{width:auto}.top b{max-width:24vw}.foot{padding:0 8px}}
 @media(max-width:620px){.brand{font-size:1.33rem;gap:1px}.brand svg{width:28px}.bar{gap:4px}.bar button{padding:8px}.bar .brand{padding-left:0}#help{font-size:0;gap:0}#help svg{width:22px;height:22px}.pitch h1{font-size:clamp(2.08rem,9.7vw,2.88rem)}.pitch p{font-size:1rem;margin:16px 0 20px}#drop{padding:17px}#drop span{display:none}.legend{gap:12px;padding:15px 11px;font-size:.8rem}.figtitle{padding:10px 14px;font-size:1rem}.top{gap:4px;margin:10px 0}.top b{display:none}.top button{padding:8px 5px;font-size:.86rem;gap:4px}.top svg{display:none}#types{width:100%;justify-content:space-between;gap:0}#toolbar button{font-size:.85rem;padding:7px 5px}#toolbar .icon{min-height:34px}.guide{padding:10px;gap:6px}.guide button{padding:9px;font-size:.85rem}#prompt{font-size:.91rem}.under{padding:11px;gap:9px 11px}.measureline{grid-template-columns:1fr 1fr}.top h2{font-size:1.05rem}#schedule{padding:14px 10px}#scale{margin:0}.notice{font-size:.9rem}.workspace #scroll{max-height:64vh}#lengthForm{width:100%}#length{flex:1}}
 @media print{
  @page{size:A4;margin:12mm}
+ .mix{display:none}
  :root{background:#fff;font-size:11pt}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}
  button,.top,#toolbar,#toast,#problem,.guide,.under,#shapeList,#detail,#water,#restore,#help,.division,#intro,dialog{display:none!important}
  header .brand,.bar,.subbrand,#schedule .top{display:flex!important}.bar{height:38px}main,.bar{width:100%}.workspace{display:block}#scroll,.overflow{max-height:none!important;overflow:visible}.drawing,#schedule,aside{border:0;overflow:visible}
@@ -80,6 +84,7 @@ dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min
       <small>PDF, JPG, PNG или WebP до 30 МБ</small>
     </div>
     <button class="outline big" id="demo" data-i="pen">Попробовать на примере</button>
+    <button class="text" id="mixedDemo">Пример с разными соплами <span aria-hidden="true">→</span></button>
     <p class="privacy" data-i="lock">План обрабатывается в вашем браузере</p>
   </div>
   <section class="illustration">
@@ -121,9 +126,9 @@ dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min
       <div id="printNote"></div>
     </section>
     <aside>
+      <div id="detail" class="pad" hidden></div>
       <div class="pad" id="summary"></div>
       <div id="shapeList" class="pad"></div>
-      <div id="detail" class="pad" hidden></div>
       <div class="pad" id="water" hidden>
         <h3>Очереди полива</h3>
         <label for="flow">Подача при рабочем давлении, л/мин</label>
@@ -148,7 +153,8 @@ dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min
   <li><b>Обведите газон.</b> Идите по краю в одном направлении. Нажмите на первую точку или «Замкнуть контур». Для второго газона выберите «Газон» ещё раз. Для исправления выберите контур и перетащите вершину.</li>
   <li><b>Отметьте ограничения.</b> Обведите дом и другие защищённые места в режиме «Не поливать». Дорожки по умолчанию сухие. «Капля» исключает клумбу из дождевания и отмечает её для отдельного расчёта.</li></ol>
   <h3>Что означают показатели</h3>
-  <p>Дождеватели подбираются по углам и сторонам газона. Внутренние ряды добавляются по шагу. У каждой пары проверяем долив в обе стороны. Нажмите на номер для проверки радиуса и соседей.</p>
+  <p>На одном газоне можно сочетать разные сопла. Для широкой части подбираем дальность между углами, для узкой проверяем короткие радиусы и полосовые модели. Сравниваем варианты по числу позиций, покрытию и выходу воды за границу. Нажмите на модель, чтобы выделить её на плане, или на номер, чтобы проверить соседей и радиус.</p>
+  <p>Если ширина перемычки меньше ширины полосы полива, вода может выйти за контур. Отметьте поверхности, которые должны остаться сухими. Сопла с разной интенсивностью осадков или разным давлением распределяются по отдельным очередям.</p>
   <p>Покрытие показывает долю точек газона внутри хотя бы одного сектора. Перекрытие — долю под двумя и более секторами. Это геометрия, а не измерение равномерности осадков. Красным показаны сухие места и проблемные связи.</p>
   <p>Выход за контур оценивается отдельно для каждого газона, включая разрешённые дорожки. Показатели площадей приблизительны. Для отдельных контуров возможен повторный учёт общей области полива.</p>
   <p>При выборе «Меньше полива за контуром» сравниваем варианты. Разрешаем до 35% дополнительных позиций с округлением вверх. При этом проверяем площадь сухих мест и число проблемных связей.</p>
@@ -342,9 +348,92 @@ const Catalog = (() => {
 if(typeof module!=='undefined')module.exports=Catalog
 
 ;
+// Split a lawn at re-entrant corners. All cuts are internal construction
+// lines. The original outline is always used for the final area and checks.
+const LawnParts=(()=>{
+  const G=typeof require==='function'?require('./geometry.js'):Geo
+  const {dist,dseg,lerp,next,angle,mod,area,strict,sub,add,mul,crossing}=G
+  const turn=(p,i)=>mod(angle(p[i],p[(i+p.length-1)%p.length])-angle(p[i],next(p,i)))
+  function clean(p){
+    const q=p.slice()
+    for(let i=q.length-1;i>=0&&q.length>3;i--){
+      if(dseg(q[i],q[(i+q.length-1)%q.length],next(q,i))<1e-6)q.splice(i,1)
+    }
+    return q
+  }
+  function slice(p,i,delta){
+    const v=p[i],from=p[(i+p.length+delta)%p.length]
+    const ray=add(v,mul(sub(v,from),900/dist(v,from)))
+    let at=Infinity,j=-1
+    for(let k=0;k<p.length;k++){
+      if(k===i||(k+1)%p.length===i)continue
+      const t=crossing(v,ray,p[k],next(p,k))
+      if(t!=null&&t>0&&t<at){j=k;at=t}
+    }
+    if(j<0||at*900<.25)return null
+    const hit=lerp(v,ray,at)
+    if(!strict(lerp(v,hit,.5),p))return null
+    const a=[v],b=[hit]
+    const stop=(j-i+p.length)%p.length
+    for(let k=1;k<p.length;k++){
+      const branch=k<=stop?a:b
+      branch.push(p[(i+k)%p.length])
+    }
+    a.push(hit);b.push(v)
+    const pair=[clean(a),clean(b)]
+    if(pair.some(q=>q.length<4||q.length>=p.length||area(q)<.4||G.validate(q)))return null
+    if(Math.abs(area(pair[0])+area(pair[1])-area(p))>1e-5)return null
+    return pair
+  }
+  const key=p=>p.map(q=>q.map(x=>Math.round(x*1e5)).join(',')).sort().join(';')
+  function partitions(p){
+    if(p.length<6)return []
+    // A few extra clicks on a straight edge should not prevent a split.
+    // This approximation only proposes cuts. The parent checks every head
+    // and measures water against the original, unsimplified lawn.
+    const outline=p.slice()
+    for(let i=outline.length-1;i>=0&&outline.length>6;i--){
+      const a=outline[(i+outline.length-1)%outline.length],b=next(outline,i)
+      if(Math.abs(turn(outline,i)-180)<10&&dseg(outline[i],a,b)<.10)outline.splice(i,1)
+    }
+    if(outline.length>16)return []
+    const results=new Map(),seen=new Set()
+    function search(rings){
+      if(results.size>=16||seen.size>=96||rings.length>6)return
+      const id=rings.map(key).sort().join('/')
+      if(seen.has(id))return
+      seen.add(id)
+      const k=rings.findIndex(q=>q.length>4)
+      if(k<0){
+        if(rings.every(q=>q.every((_,i)=>turn(q,i)>57&&turn(q,i)<123)))results.set(id,rings)
+        return
+      }
+      const ring=rings[k],cuts=[]
+      for(let i=0;i<ring.length;i++){
+        const a=turn(ring,i)
+        if(a<235||a>305)continue
+        for(const delta of [-1,1]){
+          const ab=slice(ring,i,delta)
+          if(ab)cuts.push(ab)
+        }
+      }
+      for(const pair of cuts.sort((a,b)=>a[0].length+a[1].length-b[0].length-b[1].length)){
+        search([...rings.slice(0,k),...pair,...rings.slice(k+1)])
+        if(results.size>=16||seen.size>=96)break
+      }
+    }
+    search([outline])
+    return [...results.values()]
+  }
+  return {partitions,key}
+})()
+if(typeof module!=='undefined')module.exports=LawnParts
+
+;
 const Irrigation=(()=>{
   const G=typeof require==='function'?require('./geometry.js'):Geo
   const C=typeof require==='function'?require('./catalog.js'):Catalog
+  const Parts=typeof require==='function'?require('./parts.js'):LawnParts
   const {E,rad,mod,dist,lerp,area,bounds,inside,strict,contains,boundary,angle,next,sector,intersects,rot,add,sub,mul}=G
   const ceil=x=>Math.ceil(x-1e-7)
   const cap=320
@@ -494,6 +583,33 @@ const Irrigation=(()=>{
     m.style='Углы и периметр'
     return m
   }
+  function fit(pos,need,series,blocked,softLimit){
+    let arc=pos.arc
+    if(arc<90&&series!=='MP800'&&arc>=45&&(arc<82||need<4.1))arc=pos.arc
+    else if(arc<90)arc=90
+    else if(arc>270&&arc<360)arc=360
+    let start=mod(pos.start-(arc-pos.arc)/2)
+    const options=(series==='auto'?[...C.options(arc,'MP'),...C.options(arc,'MP800')]:C.options(arc,series)).sort((a,b)=>a.nominal-b.nominal||a.flow-b.flow)
+    let best=null,bestScore=Infinity
+    for(let item of options){
+      if(item.name==='MP-CORNER'&&arc>=90)continue
+      const max=Math.min(item.nominal,softLimit)
+      if(max<item.min-E)continue
+      let r=Math.max(item.min,Math.min(max,Math.ceil((need-1e-7)*100)/100))
+      let h={...pos,...item,r,start,arc,need}
+      const allowed=h=>!blocked.some(p=>intersects(h,p))
+      if(!allowed(h)){
+        if(!allowed({...h,r:item.min}))continue
+        let lo=item.min,hi=r
+        for(let j=0;j<17;j++){const mid=(lo+hi)/2;if(allowed({...h,r:mid}))lo=mid;else hi=mid}
+        h.r=Math.floor(lo*100)/100
+        if(h.r<item.min-E)continue
+      }
+      const score=1000*Math.max(0,need-h.r)+Math.max(0,h.r-need)+item.nominal*.003
+      if(score<bestScore){bestScore=score;best=h}
+    }
+    return best
+  }
   function nozzles(m,series,blocked,softLimit){
     const needs=m.points.map(()=>0)
     m.links.forEach(([i,j])=>{let d=dist(m.points[i].p,m.points[j].p);needs[i]=Math.max(needs[i],d);needs[j]=Math.max(needs[j],d)})
@@ -502,32 +618,9 @@ const Irrigation=(()=>{
     for(let i=0;i<m.points.length;i++){
       const pos=m.points[i],need=needs[i]
       if(need<E){bad++;continue}
-      let arc=pos.arc
-      if(arc<90&&series==='MP'&&arc>=45&&(arc<82||need<4.1))arc=pos.arc
-      else if(arc<90)arc=90
-      else if(arc>270&&arc<360)arc=360
-      let start=mod(pos.start-(arc-pos.arc)/2)
-      const options=C.options(arc,series).sort((a,b)=>a.nominal-b.nominal||a.flow-b.flow)
-      let best=null,bestScore=Infinity
-      for(let item of options){
-        if(item.name==='MP-CORNER'&&arc>=90)continue
-        const max=Math.min(item.nominal,softLimit)
-        if(max<item.min-E)continue
-        let r=Math.max(item.min,Math.min(max,Math.ceil((need-1e-7)*100)/100))
-        let h={...pos,...item,r,start,arc,need}
-        const allowed=h=>!blocked.some(p=>intersects(h,p))
-        if(!allowed(h)){
-          if(!allowed({...h,r:item.min}))continue
-          let lo=item.min,hi=r
-          for(let j=0;j<17;j++){const mid=(lo+hi)/2;if(allowed({...h,r:mid}))lo=mid;else hi=mid}
-          h.r=Math.floor(lo*100)/100
-          if(h.r<item.min-E)continue
-        }
-        const score=1000*Math.max(0,need-h.r)+Math.max(0,h.r-need)+item.nominal*.003
-        if(score<bestScore){bestScore=score;best=h}
-      }
+      const best=fit(pos,need,series,blocked,softLimit)
       if(!best){bad++;continue}
-      if(pos.arc<45||arc-pos.arc>12)flags.push('Угол выходит за диапазон выбранного сопла.')
+      if(pos.arc<45||best.arc-pos.arc>12)flags.push('Угол выходит за диапазон выбранного сопла.')
       ids[i]=heads.length;heads.push(best)
     }
     const links=m.links.map(([i,j])=>[ids[i],ids[j]]).filter(([i,j])=>i!=null&&j!=null)
@@ -562,7 +655,7 @@ const Irrigation=(()=>{
       if(i===j)continue
       const h=heads[i],g=heads[j],d=dist(h.p,g.p)
       if(d>E&&sector(h,g.p))g.incoming.push(i)
-      if(i<j&&d<.49*Math.min(h.r,g.r)&&!h.box)near++
+      if(i<j&&d<((h.box||g.box) ? .35 : .49*Math.min(h.r,g.r)))near++
     }
     m.broken=[]
     for(let [i,j] of links){
@@ -722,6 +815,130 @@ const Irrigation=(()=>{
     if(m.heads.some(h=>band.heads.some(k=>dist(h.p,k.p)<.35)))return null
     return {...m,style:'Полоса и периметр',heads:[...band.heads,...m.heads],links:[...band.links,...m.links.map(e=>e.map(i=>i+offset))]}
   }
+  // A narrow connector can be shorter than a nominal corner strip. Try
+  // both long banks. Keep the full, untrimmed catalogue footprint on the plan.
+  function stripBanks(q,blocked){
+    const sets=[]
+    for(let k=0;k<4;k++){
+      const a=q[k],b=next(q,k),c=q[(k+2)%4],d=q[(k+3)%4],len=dist(a,b)
+      const bearing=angle(a,b),u=mul(sub(b,a),1/len)
+      const depth=v=>u[0]*(v[1]-a[1])-u[1]*(v[0]-a[0])
+      const width=Math.max(depth(c),depth(d))
+      if(width>1.5+E||len<2.7||len<2*width||Math.min(depth(c),depth(d))<.35)continue
+      const world=(x,y)=>add(a,rot([x,y],bearing*rad))
+      for(const row of C.strips){
+        if(row.w+E<width)continue
+        const n=ceil(len/row.l)
+        if(n>36)continue
+        const heads=[],links=[]
+        for(let j=0;j<=n;j++){
+          const x=len*j/n,x0=j?x-row.l:x,x1=j<n?x+row.l:x
+          const name=j===0?'MP-RCS-515':j===n?'MP-LCS-515':'MP-SS-530'
+          const box=[world(x0,0),world(x1,0),world(x1,row.w),world(x0,row.w)]
+          heads.push({p:world(x,0),box,name,sku:name,series:'Strip',bar:row.bar,
+            role:j===0||j===n?'Торец полосы':'Середина полосы',r:row.l,arc:0,start:mod(bearing+90),
+            width:row.w,length:x1-x0,flow:j===0||j===n?row.end:row.side,bank:true})
+          if(j)links.push([j-1,j])
+        }
+        if(heads.every(h=>!blocked.some(v=>intersects(h,v))))sets.push({heads,links,style:'Полоса',bad:0,flags:[]})
+      }
+    }
+    return sets
+  }
+
+  function partOptions(q,blocked){
+    const choices=[],seen=new Set(),grids=new Set()
+    const width=Math.max(dist(q[0],q[1]),dist(q[2],q[3]))
+    const height=Math.max(dist(q[1],q[2]),dist(q[3],q[0]))
+    function save(m){
+      if(!m||m.bad||m.flags.length||!m.heads.length)return
+      const sig=m.heads.map(h=>[...h.p,h.r,h.start,h.arc,h.bar,h.sku].join(',')).join('/')
+      if(seen.has(sig))return
+      seen.add(sig)
+      const audit=auditLinks(m)
+      if(m.broken.length||audit.missing||audit.unpaired||audit.near)return
+      const s=sample(q,[],m.heads,false)
+      if(s.coverage<99.9)return
+      const regimes=new Set(m.heads.map(h=>h.series+h.bar))
+      const rank=m.heads.length+25*s.spill/Math.max(s.area,4)+.4*(regimes.size-1)
+      choices.push({m,rank})
+    }
+    for(const m of stripBanks(q,blocked))save(m)
+    const smallest=(ceil(width/10.7)+1)*(ceil(height/10.7)+1)
+    for(const target of [10.7,9.1,6.7,6.1,5.8,4.5,4.1,3.1,3,2.6,2.25,2.05]){
+      const nx=ceil(width/target),ny=ceil(height/target),id=nx+'x'+ny
+      if(grids.has(id)||(nx+1)*(ny+1)>Math.min(100,4*smallest))continue
+      grids.add(id)
+      const m=quad(q,target)
+      if(!m)continue
+      for(const family of ['MP','MP800','auto'])save(nozzles(m,family,blocked,10.7))
+    }
+    choices.sort((a,b)=>a.rank-b.rank)
+    const selected=[],layouts=new Set()
+    for(const opt of choices){
+      const h=opt.m.heads[0]
+      const key=h.box?'bank'+h.start:'grid'+opt.m.heads.length
+      if(layouts.has(key))continue
+      layouts.add(key)
+      selected.push(opt)
+      if(selected.length>=3)break
+    }
+    return selected
+  }
+  // If two panels share a corner, a single real nozzle must cover the
+  // union of the two cones and reach the original neighbours on both sides.
+  function mergeCorner(a,b,blocked){
+    if(a.box||b.box)return null
+    const ab=mod(b.start-a.start),ba=mod(a.start-b.start)
+    const x=Math.max(a.arc,ab+b.arc),y=Math.max(b.arc,ba+a.arc)
+    let arc=Math.min(x,y,360)
+    if(Math.abs(arc-Math.round(arc))<1e-6)arc=Math.round(arc)
+    const pos={p:a.p,start:x<=y?a.start:b.start,arc,role:arc>185?'Выемка':'Край'}
+    const h=fit(pos,Math.max(a.need,b.need),'auto',blocked,10.7)
+    return h&&h.r>=h.need-E&&h.arc-arc<12? h:null
+  }
+  function combine(a,b,blocked){
+    const heads=a.heads.slice(),links=a.links.slice(),ids=[]
+    for(const h of b.heads){
+      const i=a.heads.findIndex(g=>dist(h.p,g.p)<.35)
+      if(i<0){ids.push(heads.length);heads.push(h);continue}
+      if(dist(h.p,heads[i].p)>1e-6)return null
+      const merged=mergeCorner(heads[i],h,blocked)
+      if(!merged)return null
+      ids.push(i);heads[i]=merged
+    }
+    for(const [x,y] of b.links){
+      const i=ids[x],j=ids[y]
+      if(i===j)return null
+      if(!links.some(([u,v])=>u===i&&v===j||u===j&&v===i))links.push([i,j])
+    }
+    return {heads,links,bad:0,flags:[],style:'Разный шаг по частям газона'}
+  }
+  function multipart(p,blocked,consider){
+    const cache=new Map(),layouts=Parts.partitions(p)
+    for(const parts of layouts){
+      let beam=[{m:{heads:[],links:[]},rank:0}]
+      for(const q of parts){
+        const key=Parts.key(q)
+        if(!cache.has(key))cache.set(key,partOptions(q,blocked))
+        const pairs=[]
+        for(const a of beam)for(const b of cache.get(key)){
+          const m=combine(a.m,b.m,blocked)
+          if(m&&m.heads.length<=cap)pairs.push({m,rank:a.rank+b.rank})
+        }
+        beam=pairs.sort((a,b)=>a.rank-b.rank).slice(0,6)
+        if(!beam.length)break
+      }
+      for(const {m} of beam){
+        // Link audits belong to the final variant, never mutate a cached panel.
+        const copy={...m,heads:m.heads.map(h=>({...h})),parts:parts.length}
+        if(copy.heads.some(h=>!contains(h.p,p)))continue
+        const a=auditLinks(copy)
+        if(a.near||a.missing||a.unpaired||copy.broken.length)continue
+        consider(copy)
+      }
+    }
+  }
   function design(poly,exclusions=[],opt={}){
     for(const p of [poly,...exclusions.map(s=>s.poly)]){
       const error=G.validate(p)
@@ -747,9 +964,12 @@ const Irrigation=(()=>{
       Object.assign(m,auditLinks(m))
       const s=sample(p,voids,m.heads,false)
       const norm=Math.max(s.area,1),n=m.heads.length
+      // A second precipitation rate means another supply group. Use it
+      // where it reduces the count or improves the footprint on this lawn.
+      const regimes=new Set(m.heads.map(h=>h.series+' '+h.bar)).size
       const cost=n*1.9+8*m.near+7*m.unpaired+19*m.broken.length+50*m.missing+25*m.bad+
         (100-s.coverage)*29+Math.max(0,95-s.overlap)*.25+(convex?96:175)*s.spill/norm+
-        (m.heads[0]?.series==='MP800'?1.5:0)+m.flags.length*6
+        (m.heads.some(h=>h.series==='MP800')?1.5:0)+2.5*Math.max(0,regimes-1)+m.flags.length*6
       variants.push({m,cost,off:s.spill,dry:s.dry})
       if(cost<bestScore){best=m;bestScore=cost}
     }
@@ -789,22 +1009,44 @@ const Irrigation=(()=>{
           }
         }
         for(const m of candidates){
-        if(!m||m.points.length>cap)continue
-        for(const family of ['MP','MP800']){
-          if(target>6.7&&family==='MP800'&&Math.min(r-l,b-t)>6.7)continue
-          consider(nozzles(m,family,blocked,10.7))
-          if(!convex)consider(nozzles(m,family,blocked,target))
+          if(!m||m.points.length>cap)continue
+          // Even when an outline cannot be split into panels, let different
+          // radii use both catalogue families. Group supply only after design.
+          for(const family of ['MP','MP800','auto']){
+            if(target>6.7&&family==='MP800'&&Math.min(r-l,b-t)>6.7)continue
+            consider(nozzles(m,family,blocked,10.7))
+            if(!convex)consider(nozzles(m,family,blocked,target))
+          }
+        }
+      }
+    }
+    if(!convex&&!voids.length)multipart(p,blocked,consider)
+    // Prefer the smaller complete layout when the alternatives have similar
+    // coverage and overspray. Never trade a real exclusion or broken link for it.
+    if(best&&!convex){
+      const base=variants.find(q=>q.m===best)
+      const quality=m=>!m.bad&&!m.missing&&!m.unpaired&&!m.broken.length&&!m.near&&!m.flags.length
+      const smaller=variants.filter(q=>q.m.heads.length<best.heads.length&&q.m.heads.length&&quality(q.m)&&
+        q.dry<=base.dry+E&&q.off<=base.off+.1*Math.abs(area(p)))
+        .sort((x,y)=>x.m.heads.length-y.m.heads.length||x.cost-y.cost)
+      if(smaller.length){
+        const before=sample(p,voids,best.heads,true)
+        for(const q of smaller.slice(0,6)){
+          const after=sample(p,voids,q.m.heads,true)
+          if(after.dry<=before.dry+E&&after.overlap>=Math.min(before.overlap,97)-E&&
+             after.spill<=before.spill+Math.min(.08,.04*(best.heads.length-q.m.heads.length))*before.area+E){
+            best=q.m;break
           }
         }
       }
     }
     if(opt.lessSpill&&best){
       const base=variants.find(q=>q.m===best)
-      const alt=variants.filter(q=>q.m.heads.length<=Math.ceil(best.heads.length*1.35)&&q.dry<=base.dry+E&&q.m.broken.length<=best.broken.length&&q.m.missing<=best.missing&&q.m.near<=best.near&&q.m.bad<=best.bad&&q.off<base.off-E)
+      const alt=variants.filter(q=>q.m.heads.length<=Math.ceil(best.heads.length*1.35)&&q.dry<=base.dry+E&&q.m.broken.length<=best.broken.length&&q.m.missing<=best.missing&&q.m.near<=best.near&&q.m.bad<=best.bad&&q.m.unpaired<=best.unpaired&&q.m.flags.length<=best.flags.length&&q.off<base.off-E)
         .sort((a,b)=>a.off-b.off||a.cost-b.cost)[0]
       if(alt){
         const old=sample(p,voids,best.heads,true),now=sample(p,voids,alt.m.heads,true)
-        if(now.dry<=old.dry+E&&now.spill<old.spill-E)best=alt.m
+        if(now.dry<=old.dry+E&&now.spill<old.spill-E&&now.overlap>=Math.min(old.overlap,97)-E)best=alt.m
       }
     }
     if(!best)best={heads:[],links:[],broken:[],near:0,unpaired:0,missing:0,bad:1,flags:[],style:'Без расстановки'}
@@ -822,7 +1064,8 @@ const Irrigation=(()=>{
     if(!convex&&best.style!=='Сетка по контуру')warnings.add('Сложный контур. Проверьте поперечный шаг и сектор каждого угла.')
     if(report.area<.05)warnings.add('Газон исключён полностью или слишком мал.')
     if(best.heads.some(h=>blocked.some(v=>intersects(h,v))))throw Error('Есть пересечение с защищённой областью.')
-    const world=h=>({...h,p:toWorld(h.p),start:mod(h.start+a),box:h.box?.map(toWorld)})
+    const world=h=>({...h,p:toWorld(h.p),start:mod(h.start+a),box:h.box?.map(toWorld),
+      closest:best.heads.reduce((v,g)=>g===h?v:Math.min(v,dist(h.p,g.p)),Infinity)})
     return {...best,...report,dots:report.dots.map(toWorld),heads:best.heads.map(world),warnings:[...warnings]}
   }
   function zones(heads,flow){
@@ -941,12 +1184,17 @@ function sectorPath(h,s){
   return `M${p.join(' ')} L${edge(h.start)} A${r} ${r} 0 ${h.arc>180?1:0} 1 ${edge(h.start+h.arc)}Z`
 }
 const circle=(q,r,fill,stroke,w,attrs='')=>`<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" ${attrs}/>`
+const groupName=h=>h.box?'Полосовые':h.name
+const ink=h=>h.box?'#ad530f':h.series==='MP800'?'#00725d':'#006caf'
+let model=''
 function sprayPath(h,s,unit,selected,dim=false){
-  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':'#007fc6'}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
+  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':ink(h)}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':h.box?'#ff942a':h.series==='MP800'?'#0fb998':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
 }
 function marker(h,s,unit,n,sel,number=true){
-  const [x,y]=mul(h.p,s),r=unit*(number?(n>99?13:10):5.9)
-  return `<g data-head="${n}" role="button" aria-label="Сопло ${n}" tabindex="0">${circle([x,y],r+unit,'#fff',sel?'#002156':'#005999',unit)}${circle([x,y],r-unit*.8,sel?'#073043':'#006caf','white',unit*.7)}${number?`<text x="${x}" y="${y+3.8*unit}" font-size="${11*unit}" fill="white" text-anchor="middle" font-family="Arial" font-weight="bold">${n}</text>`:''}</g>`
+  const [x,y]=mul(h.p,s)
+  const density=Math.min(1,Math.max(.77,h.closest*s/(23*unit)))
+  const r=unit*(number?(n>99?13:10)*density:5.9)
+  return `<g data-head="${n}" role="button" aria-label="Сопло ${n}" tabindex="0">${circle([x,y],r+unit,'#fff',sel?'#002156':ink(h),unit)}${circle([x,y],r-unit*.8,sel?'#073043':ink(h),'white',unit*.7)}${number?`<text x="${x}" y="${y+3.8*unit*density}" font-size="${11*unit*density}" fill="white" text-anchor="middle" font-family="Arial" font-weight="bold">${n}</text>`:''}</g>`
 }
 const drawing=garden()
 const heroResults=exampleLawns.map(p=>Irrigation.design(p.map(q=>mul(q,1/20))))
@@ -981,7 +1229,7 @@ $('pause').onclick=()=>{running=!running;epoch=performance.now();play()}
 epoch-=6700;play()
 let source=null,docState=null,prev=[],future=[],mode='',draft=[],editing=-1,moving=null,chosen=-1,focusHead=0,zone=-1,zoom=1,cal=[],view=null,modified=false,loading=false
 function setMode(next=''){
-  mode=next;draft=[];moving=null;editing=-1;cal=[];focusHead=0;zone=-1;issue()
+  mode=next;model='';draft=[];moving=null;editing=-1;cal=[];focusHead=0;zone=-1;issue()
 }
 function cleanProject(d){
   if(!d||!Array.isArray(d.shapes)||d.shapes.length>70||d.scale!==null&&(!Number.isFinite(d.scale)||d.scale<.00001||d.scale>50))throw Error('Проверьте масштаб и число контуров.')
@@ -1093,6 +1341,19 @@ $('demo').onclick=async()=>{
   const image=await decode(canvas.toDataURL())
   loadWorkspace(image,'Учебный участок 34 × 24 м',{shapes:[],scale:1/40,paths:false,flow:''})
 }
+// Example geometry only. The demo follows the same calculation path as a saved lawn.
+$('mixedDemo').onclick=async()=>{
+  const im=await decode('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawing))
+  const canvas=document.createElement('canvas')
+  const x=430,y=37,w=290,h=172,s=6
+  canvas.width=w*s;canvas.height=h*s
+  canvas.getContext('2d').drawImage(im,2*x,2*y,w*2,h*2,0,0,canvas.width,canvas.height)
+  const image=await decode(canvas.toDataURL())
+  const outline=[[0.642,0.295],[5.277,0.482],[5.325,4.692],[9.004,4.917],[9.372,0.352],[11.451,0.509],[11.483,5.558],[0.843,5.421]]
+  const points=outline.map(([u,v])=>[(455-x+20*u)*s,(62-y+20*v)*s])
+  loadWorkspace(image,'Учебный газон разной ширины',{shapes:[{type:'lawn',points}],scale:1/(20*s),paths:false,flow:''})
+  chosen=0;refresh()
+}
 $('save').onclick=()=>{
   if(mode&&draft.length||cal.length)return issue('Сначала завершите или отмените текущее действие.')
   download('Deltser-plan.json',JSON.stringify({version:2,name:source.name,image:source.src,plan:docState}),'application/json')
@@ -1198,7 +1459,7 @@ function place(e){
     let n=Number(e.target.closest('[data-head]')?.dataset.head)
     if(n)return focus(n)
     const b=e.target.closest('[data-shape]')
-    chosen=b?Number(b.dataset.shape):-1;focusHead=0;zone=-1;refresh()
+    model='';chosen=b?Number(b.dataset.shape):-1;focusHead=0;zone=-1;refresh()
   }
 }
 $('drawing').onclick=place
@@ -1226,7 +1487,7 @@ function paint(){
     let col=colors[sh.type],attrs='data-shape="'+i+'" fill-opacity=".12" '+(sh.type==='drip'?'stroke-dasharray="'+(7*u)+' '+(4*u)+'"':'')
     out+=polyline(sh.points,col,u*(i===chosen?2.7:1.7),col,'',attrs)
   })
-  const active=view.zones?.items[zone]?.ids
+  const active=model?view.heads.flatMap((h,i)=>groupName(h)===model&&(chosen<0||h.i===chosen)?[i]:[]):view.zones?.items[zone]?.ids
   let points=''
   for(const d of view.lawns){
     if(d.i===editing)continue
@@ -1262,6 +1523,29 @@ function paint(){
 }
 $('numbers').onchange=$('spray').onchange=paint
 new ResizeObserver(()=>{if(source)paint()}).observe($('sheet'))
+function modelLegend(scope){
+  const groups=new Map()
+  for(const d of scope)for(const h of d.heads){
+    const id=groupName(h)
+    if(!groups.has(id))groups.set(id,[])
+    groups.get(id).push(h)
+  }
+  if(groups.size<2)return ''
+  const lines=Array.from(groups.entries()).sort((a,b)=>Number(!!a[1][0].box)-Number(!!b[1][0].box)||b[1][0].r-a[1][0].r)
+  const row=([name,heads])=>{
+    const h=heads[0],rs=heads.map(g=>g.r)
+    const min=fmt(Math.min(...rs)),max=fmt(Math.max(...rs))
+    const desc=h.box?[...new Set(heads.map(size))].join(' / '):'Радиус '+min+(min===max?'':'–'+max)+' м'
+    return '<button type="button" style="--inkColor:'+ink(h)+'" data-model="'+name+'" aria-pressed="'+(model===name)+'" '+(mode?'disabled':'')+'><i></i><span>'+name+'<small>'+desc+'</small></span><b>'+heads.length+' шт.</b></button>'
+  }
+  return '<div class="mix"><h3>Подбор сопел</h3>'+lines.map(row).join('')+'<p class="fine">'+(model?'Повторное нажатие покажет все сопла.':'Нажмите на модель, чтобы выделить её на плане.')+'</p></div>'
+}
+$('summary').onclick=e=>{
+  const b=e.target.closest('[data-model]')
+  if(!b||mode)return
+  model=model===b.dataset.model?'':b.dataset.model
+  focusHead=0;zone=-1;refresh()
+}
 function render(){
   const {lawns,heads}=view
   const selected=lawns.find(d=>d.i===chosen)
@@ -1276,7 +1560,8 @@ function render(){
     <p class="fine">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
     ${docState.lessSpill?'<p class="fine">Обычный вариант — '+scope.reduce((n,d)=>n+d.baseline.count,0)+' шт., за контуром ≈ '+fmt(scope.reduce((n,d)=>n+d.baseline.spill,0))+' м². Если показатели совпадают, подходящего улучшения нет.</p>':''}
     <p class="fine">Взаимный долив у ${scope.reduce((n,d)=>n+d.links.length-d.broken.length,0)} из ${scope.reduce((n,d)=>n+d.links.length,0)} назначенных пар. ${selected?selected.style+'.':''}</p>
-    ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
+    ${modelLegend(scope)}
+        ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
     <p class="fine">Геометрия по сетке с шагом до ${fmt(Math.ceil(Math.max(...scope.map(d=>d.step))*100))} см. Равномерность осадков не измерялась.</p>`:
     '<h2>'+(docState.scale?'Обведите газон':'Задайте масштаб')+'</h2><p class="fine">'+(docState.scale?'По углам и сторонам газона появятся дождеватели. Для дорожек и клумб добавьте отдельные контуры.':'Для точности используйте длинную сторону забора или размерную линию чертежа. Затем отметьте границы газона.')+'</p>'
   show('shapeList',!!docState.shapes.length)
@@ -1291,7 +1576,7 @@ function inspect(){
   if(!h)return
   const reaches=h.incoming.map(i=>i+1+h.off)
   const links=h.neighbours.map(i=>i+1+h.off)
-  const text=h.box?'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.':
+  const text=h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
     h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Промежуточная позиция делит длинную сторону на равные шаги.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
   $('detail').innerHTML=`<h3>№ ${h.n} · ${h.role}</h3><b>${h.sku}</b><p>${text}</p>
   <p>${h.box?size(h):'Сектор '+fmt(h.arc,1)+'°, радиус '+size(h)+'. До дальнего из назначенных соседей '+fmt(h.need)+' м.'}</p>
@@ -1323,7 +1608,7 @@ function hydraulic(){
 }
 $('zones').onclick=e=>{
   if(e.target.dataset.zone==null)return
-  zone=zone===+e.target.dataset.zone?-1:+e.target.dataset.zone;focusHead=0;inspect();hydraulic();paint()
+  model='';zone=zone===+e.target.dataset.zone?-1:+e.target.dataset.zone;focusHead=0;refresh()
 }
 $('flow').oninput=e=>{zone=-1;modified=true;docState={...docState,flow:e.target.value};hydraulic();paint()}
 $('rows').onclick=e=>{
@@ -1346,14 +1631,15 @@ $('csv').onclick=()=>{
 let printState
 window.onbeforeprint=()=>{
   if(!source)return
-  printState=[chosen,focusHead,zone,$('numbers').checked,$('spray').checked]
+  printState=[chosen,focusHead,zone,$('numbers').checked,$('spray').checked,model]
+  model=''
   chosen=-1;focusHead=0;zone=-1;$('numbers').checked=$('spray').checked=true
   $('printNote').textContent=source.name+' · Предварительный эскиз. Давление указано на сопле. Масштаб печати свободный.'
   refresh()
 }
 window.onafterprint=()=>{
   if(!printState)return
-  ;[chosen,focusHead,zone,$('numbers').checked,$('spray').checked]=printState;printState=null;refresh()
+  ;[chosen,focusHead,zone,$('numbers').checked,$('spray').checked,model]=printState;printState=null;refresh()
 }
 $('print').onclick=()=>window.print()
 </script>
