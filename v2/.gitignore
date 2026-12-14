@@ -1,0 +1,11 @@
+node_modules/
+dist/
+qa/
+Deltser-poliv.html
+*.pdf
+*.csv
+*.zip
+*.png
+*.jpg
+*.webp
+*.log

@@ -56,7 +56,7 @@ const Geo = (() => {
     for(let k=1;k<t.length;k++)if(signature(k)>signature(i))i=k
     const ordered=t.slice(i).concat(t.slice(0,i)), origin=ordered[0]
     const a=angle(origin,ordered[1])
-    const toLocal=q=>rot(sub(q,origin),-a*rad).map(x=>Math.round(x*1e7)/1e7)
+    const toLocal=q=>rot(sub(q,origin),-a*rad).map(x=>Math.round(x*1e9)/1e9)
     const toWorld=q=>add(origin,rot(q,a*rad))
     return {poly:ordered.map(toLocal),a,toWorld,toLocal}
   }
@@ -67,7 +67,8 @@ const Geo = (() => {
     if(h.arc===360)return true
     if(x*x+y*y<E*E)return !margin
     const a=mod(Math.atan2(y,x)/rad-h.start)
-    return margin?a>E&&a<h.arc-E:a<=h.arc+E||a>360-E
+    const tol=1e-6 // degrees, distinct from the distance tolerance in metres
+    return margin?a>tol&&a<h.arc-tol:a<=h.arc+tol||a>360-tol
   }
   // Split each forbidden boundary at every possible footprint crossing and test
   // open intervals. A tangent contact or a common edge is not an overlap.

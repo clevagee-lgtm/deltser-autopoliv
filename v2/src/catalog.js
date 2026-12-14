@@ -16,6 +16,8 @@ const Catalog = (() => {
     const list=[]
     for(const name of families[series]){
       const rows=table[name]
+      // MP-800SR has no adjustable 210°–270° model.
+      if(name==='MP-800SR'&&arc>210.000001&&arc<359.999999)continue
       if(arc<rows[0][0]-1e-6||arc>rows.at(-1)[0]+1e-6||arc>270.000001&&arc<359.999999)continue
       const i=rows.findIndex(r=>r[0]>=arc-1e-6), [a,top,flow]=rows[i]
       const prev=rows[Math.max(i-1,0)],exact=Math.abs(arc-a)<1e-6
@@ -24,6 +26,11 @@ const Catalog = (() => {
       list.push({name,sku:name+(name==='MP-CORNER'?'':'-'+suffix),bar:2.8,series,
         nominal,min:name==='MP-3500'?9.4:nominal*.75,
         flow:exact?flow:Math.max(prev[2],flow),flowArc:a})
+    }
+    // Short range option with its own pressure requirement. No 210–270° SKU.
+    if(series==='MP800'&&arc>=90-1e-6&&(arc<=210+1e-6||Math.abs(arc-360)<1e-6)){
+      const [flowArc,flow]=[[90,.61],[180,1.21],[210,1.40],[360,2.38]].find(q=>q[0]>=arc-1e-6)
+      list.push({name:'MP-800SR',sku:'MP-800SR-'+(arc>359?360:90),bar:2.1,series,nominal:2.6,min:1.95,flow,flowArc})
     }
     return list
   }

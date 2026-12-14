@@ -109,3 +109,47 @@ test('capacity at pressure, no missing nozzles or mixed families',()=>{
   assert.equal(I.zones(heads,.1).unassigned.length,heads.length)
   assert.equal(I.zones(heads,null).items.length,0)
 })
+test('noninteger bearings remain bidirectional, even on a rotated sketch',()=>{
+  const p=[[0,0],[12,0],[12,7.37],[7.31,10],[0,10]]
+  for(const a of [0,27,171,290]){
+    const d=I.design(p.map(q=>G.rot(q,a*G.rad)))
+    assert.equal(d.broken.length,0)
+    assert.ok(d.links.length>=5)
+    for(const [i,j] of d.links){
+      assert.ok(G.sector(d.heads[i],d.heads[j].p)&&G.sector(d.heads[j],d.heads[i].p))
+    }
+  }
+})
+test('strip joins lawn without duplicated endpoint, also in rotated view',()=>{
+  const p=[[0,0],[1.5,0],[1.5,18],[8,18],[8,26],[0,26]]
+  for(const a of [0,35,87]){
+    const d=compare(p.map(q=>G.rot(q,a*G.rad)),9)
+    assert.equal(d.heads.filter(h=>h.box).length,5)
+    assert.ok(d.spill<1)
+    for(let i=0;i<d.heads.length;i++)for(let j=0;j<i;j++)assert.ok(G.dist(d.heads[i].p,d.heads[j].p)>.35)
+  }
+})
+test('water savings keep coverage and link quality within the count limit',()=>{
+  const p=rect(0,0,20,13), normal=I.design(p), save=I.design(p,[],{lessSpill:true})
+  assert.ok(save.heads.length<=Math.ceil(normal.heads.length*1.35))
+  assert.ok(save.spill<normal.spill&&save.dry<=normal.dry)
+  assert.ok(save.near<=normal.near&&save.broken.length<=normal.broken.length)
+  assert.ok(save.missing<=normal.missing&&save.bad<=normal.bad)
+})
+test('MP-800SR has no 270 degree variant, low-pressure option for 2 m',()=>{
+  assert.ok(!C.options(270,'MP800').some(h=>h.name==='MP-800SR'))
+  assert.ok(C.options(270,'MP800').some(h=>h.sku==='MP-815-210'))
+  const d=compare(rect(0,0,12,2),14)
+  assert.equal(d.spill,0)
+  assert.ok(d.heads.every(h=>h.name==='MP-800SR'&&h.bar===2.1))
+  const heads=d.heads.concat(C.options(90,'MP800').filter(h=>h.bar===2.8))
+  assert.equal(I.zones(heads,1000).items.length,2)
+})
+test('no invented coverage on an excluded lawn',()=>{
+  const p=rect(0,0,5,5)
+  const d=I.design(p,[{poly:rect(-1,-1,7,7),type:'drip'}],{allowPaths:true})
+  assert.equal(d.area,0)
+  assert.equal(d.heads.length,0)
+  assert.equal(d.coverage,0)
+  assert.ok(d.warnings.length)
+})
