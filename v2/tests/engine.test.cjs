@@ -43,7 +43,12 @@ test('87/93° corners — use original vertices, no artificial rectangle',()=>{
 test('square, extra click and internal rows',()=>{
   assert.equal(compare(rect(0,0,10,10),4).spill,0)
   compare([[0,0],[8,0],...base.slice(1)])
-  assert.equal(compare(rect(0,0,25,25),16).heads.filter(h=>h.arc===360).length,4)
+  // Larger nozzles now span 12.5 m. The old MP-only grid needed 16 heads.
+  const large=compare(rect(0,0,25,25),9)
+  assert.equal(large.heads.filter(h=>h.arc===360).length,1)
+  assert.ok(large.heads.every(h=>h.series==='Rotor'&&h.r===12.5))
+  assert.equal(large.spill,0)
+  assert.equal(compare(rect(0,0,30,30),16).heads.filter(h=>h.arc===360).length,4)
 })
 test('recesses use interior angles and do not spray across corners',()=>{
   const L=[[0,0],[12,0],[12,6],[6,6],[6,12],[0,12]]
@@ -109,14 +114,19 @@ test('capacity at pressure, no missing nozzles or mixed families',()=>{
   assert.equal(I.zones(heads,.1).unassigned.length,heads.length)
   assert.equal(I.zones(heads,null).items.length,0)
 })
-test('noninteger bearings remain bidirectional, even on a rotated sketch',()=>{
+test('rotated freehand sketch: audit every direction after adjusting individual radii',()=>{
   const p=[[0,0],[12,0],[12,7.37],[7.31,10],[0,10]]
   for(const a of [0,27,171,290]){
     const d=I.design(p.map(q=>G.rot(q,a*G.rad)))
-    assert.equal(d.broken.length,0)
-    assert.ok(d.links.length>=5)
-    for(const [i,j] of d.links){
-      assert.ok(G.sector(d.heads[i],d.heads[j].p)&&G.sector(d.heads[j],d.heads[i].p))
+    // Previously all pairs reached each other, using 18 identical heads.
+    assert.ok(d.within&&d.heads.length<=12&&d.missing===0)
+    assert.ok(d.links.length>=5&&d.links.length>d.broken.length)
+    const broken=d.links.filter(([i,j])=>!G.sector(d.heads[i],d.heads[j].p)||!G.sector(d.heads[j],d.heads[i].p))
+    assert.deepEqual(d.broken,broken)
+    for(const [i,h] of d.heads.entries()){
+      assert.ok(h.incoming.length)
+      for(const [j,g] of d.heads.entries())if(i!==j)
+        assert.equal(h.incoming.includes(j),G.sector(g,h.p))
     }
   }
 })
@@ -130,7 +140,15 @@ test('strip joins lawn without duplicated endpoint, also in rotated view',()=>{
   }
 })
 test('water savings keep coverage and link quality within the count limit',()=>{
-  const p=rect(0,0,20,13), normal=I.design(p), save=I.design(p,[],{lessSpill:true})
+  // The 20 x 13 m baseline no longer wets any outside area.
+  const zero=rect(0,0,20,13)
+  for(const lessSpill of [false,true]){
+    const d=I.design(zero,[],{lessSpill})
+    assert.equal(d.spill,0);assert.equal(d.dry,0)
+    assert.equal(d.heads.length,6)
+  }
+  const p=rect(0,0,13,5)
+  const normal=I.design(p), save=I.design(p,[],{lessSpill:true})
   assert.ok(save.heads.length<=Math.ceil(normal.heads.length*1.35))
   assert.ok(save.spill<normal.spill&&save.dry<=normal.dry)
   assert.ok(save.near<=normal.near&&save.broken.length<=normal.broken.length)

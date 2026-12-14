@@ -29,10 +29,10 @@ function sectorPath(h,s){
 }
 const circle=(q,r,fill,stroke,w,attrs='')=>`<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" ${attrs}/>`
 const groupName=h=>h.box?'Полосовые':h.name
-const ink=h=>h.box?'#ad530f':h.series==='MP800'?'#00725d':'#006caf'
+const ink=h=>h.box?'#ad530f':h.series==='Rotor'?'#70419d':h.series==='MP800'?'#00725d':'#006caf'
 let model=''
 function sprayPath(h,s,unit,selected,dim=false){
-  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':ink(h)}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':h.box?'#ff942a':h.series==='MP800'?'#0fb998':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
+  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':ink(h)}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':h.box?'#ff942a':h.series==='Rotor'?'#9466db':h.series==='MP800'?'#0fb998':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
 }
 function marker(h,s,unit,n,sel,number=true){
   const [x,y]=mul(h.p,s)
@@ -71,7 +71,7 @@ function play(){
 }
 $('pause').onclick=()=>{running=!running;epoch=performance.now();play()}
 epoch-=6700;play()
-let source=null,docState=null,prev=[],future=[],mode='',draft=[],editing=-1,moving=null,chosen=-1,focusHead=0,zone=-1,zoom=1,cal=[],view=null,modified=false,loading=false
+let printState,source=null,docState=null,prev=[],future=[],mode='',draft=[],editing=-1,moving=null,chosen=-1,focusHead=0,zone=-1,zoom=1,cal=[],view=null,modified=false,loading=false
 function setMode(next=''){
   mode=next;model='';draft=[];moving=null;editing=-1;cal=[];focusHead=0;zone=-1;issue()
 }
@@ -129,7 +129,7 @@ function loadWorkspace(image,title,d){
   setMode(!data.scale?'measure':data.shapes.length?'':'lawn')
   $('base').src=source.src;$('file').textContent=source.name
   $('drawing').setAttribute('viewBox','0 0 '+source.w+' '+source.h)
-  $('sheet').style.width='100%';$('sheet').style.setProperty('--printWidth',Math.min(100,117*source.w/source.h)+'%')
+  $('sheet').style.width='100%';$('sheet').style.setProperty('--printWidth',Math.min(100,88*source.w/source.h)+'%')
   $('scroll').scrollTo(0,0);$('numbers').checked=$('spray').checked=true
   show('intro',false);show('studio',true);cancelAnimationFrame(raf)
   window.scrollTo(0,0);refresh()
@@ -197,6 +197,42 @@ $('mixedDemo').onclick=async()=>{
   const points=outline.map(([u,v])=>[(455-x+20*u)*s,(62-y+20*v)*s])
   loadWorkspace(image,'Учебный газон разной ширины',{shapes:[{type:'lawn',points}],scale:1/(20*s),paths:false,flow:''})
   chosen=0;refresh()
+}
+// These examples supply only the image, scale and vertices.
+async function trial(canvas,title,points,scale){
+  const image=await decode(canvas.toDataURL())
+  loadWorkspace(image,title,{shapes:[{type:'lawn',points}],scale,paths:false,flow:''})
+  chosen=0;refresh()
+}
+$('taperDemo').onclick=async()=>{
+  const im=await decode('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawing))
+  const canvas=document.createElement('canvas'),s=4
+  canvas.width=424*s;canvas.height=238*s
+  canvas.getContext('2d').drawImage(im,18,24,848,476,0,0,canvas.width,canvas.height)
+  const outline=[[0,0],[15.75,-.062],[15.656,7.673],[.062,2.889]]
+  await trial(canvas,'Учебный газон • Трапеция',outline.map(([x,y])=>[(50+20*x)*s,(53+20*y)*s]),1/(20*s))
+}
+$('rotorDemo').onclick=async()=>{
+  const c=document.createElement('canvas')
+  c.width=c.height=1440
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='#f7f8f2';ctx.fillRect(0,0,1440,1440)
+  ctx.fillStyle='#dfe9db';ctx.fillRect(78,78,1284,1284)
+  ctx.fillStyle='#d2eab6';ctx.fillRect(120,120,1200,1200)
+  for(let i=0;i<=20;i++){
+    const at=120+60*i
+    ctx.strokeStyle=i%5?'#bfd9a9':'#a5c895';ctx.lineWidth=i%5?1:2
+    ctx.beginPath();ctx.moveTo(at,120);ctx.lineTo(at,1320)
+    ctx.moveTo(120,at);ctx.lineTo(1320,at);ctx.stroke()
+  }
+  function dimension(){
+    ctx.lineWidth=2;ctx.strokeStyle='#46675c';ctx.fillStyle='#284e43'
+    ctx.beginPath();ctx.moveTo(120,43);ctx.lineTo(622,43);ctx.moveTo(818,43);ctx.lineTo(1320,43)
+    for(const x of [120,1320]){ctx.moveTo(x,23);ctx.lineTo(x,63)}
+    ctx.stroke();ctx.font='500 44px Segoe UI, Arial';ctx.textAlign='center';ctx.fillText('20 м',720,58)
+  }
+  dimension();ctx.translate(1440,0);ctx.rotate(Math.PI/2);dimension()
+  await trial(c,'Учебный газон • 20 × 20 м',[[120,120],[1320,120],[1320,1320],[120,1320]],1/60)
 }
 $('save').onclick=()=>{
   if(mode&&draft.length||cal.length)return issue('Сначала завершите или отмените текущее действие.')
@@ -280,7 +316,12 @@ function point(e){
   const r=$('drawing').getBoundingClientRect()
   return [Math.min(source.w,Math.max(0,(e.clientX-r.left)*source.w/r.width)),Math.min(source.h,Math.max(0,(e.clientY-r.top)*source.h/r.height))]
 }
-function unit(){return source.w/Math.max(1,$('drawing').getBoundingClientRect().width)}
+function unit(){
+  // beforeprint may run before print CSS applies. Keep numbers legible on
+  // A4 even when the editor has zoomed into a small part of the plan.
+  if(printState)return source.w/(186*96/25.4*Math.min(1,.88*source.w/source.h))
+  return source.w/Math.max(1,$('drawing').getBoundingClientRect().width)
+}
 function focus(n){
   if(mode==='measure'||mode&&draft.length)return
   const h=view.heads[n-1];if(!h)return
@@ -323,6 +364,16 @@ window.addEventListener('keydown',e=>{
   if(e.key==='Escape')$('cancel').click()
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();history(!e.shiftKey)}
 })
+// Tint the real footprints outside this lawn. Separate white holes
+// prevent intersecting exclusions from cancelling each other out.
+function excess(d,heads,s,u){
+  if(!heads.length||!d.spill)return ''
+  const id='outside-'+d.i,shape=docState.shapes[d.i]
+  const cut=(p,color)=>polyline(p,'none',0,color)
+  const holes=docState.shapes.filter(sh=>sh.type!=='lawn').map(sh=>cut(sh.points,'white')).join('')
+  const mask='<mask id="'+id+'" maskUnits="userSpaceOnUse" x="0" y="0" width="'+source.w+'" height="'+source.h+'"><rect width="'+source.w+'" height="'+source.h+'" fill="white"/>'+cut(shape.points,'black')+holes+'</mask>'
+  return '<defs>'+mask+'</defs><g pointer-events="none" mask="url(#'+id+')" fill="#ffae58" fill-opacity=".75" stroke="#c2540d" stroke-width="'+u+'">'+heads.map(h=>'<path d="'+sectorPath(h,s)+'"/>').join('')+'</g>'
+}
 function paint(){
   if(!source)return
   let u=unit(),s=1/docState.scale,out=''
@@ -340,9 +391,13 @@ function paint(){
       if($('spray').checked||sel)out+=sprayPath(h,s,u,sel,dim||draft.length)
       if(!draft.length)points+=`<g opacity="${active&&!active.includes(idx)?.25:1}">${marker(h,s,u,idx+1,sel,$('numbers').checked)}</g>`
     }
+    if(!draft.length&&($('spray').checked||focusHead>0)){
+      const shown=d.heads.filter((h,j)=>focusHead>0?focusHead===d.off+j+1:!active||active.includes(d.off+j))
+      out+=excess(d,shown,s,u)
+    }
     for(let pair of d.links){
       let broken=d.broken.some(v=>v[0]===pair[0]&&v[1]===pair[1])
-      if(broken||pair.includes(focusHead-1-d.off))out+=polyline(pair.map(j=>mul(d.heads[j].p,s)),broken?'#ce3221':'#005072',2*u,'none','polyline',`stroke-dasharray="${4*u} ${3*u}" pointer-events="none"`)
+      if(pair.includes(focusHead-1-d.off))out+=polyline(pair.map(j=>mul(d.heads[j].p,s)),broken?'#c54a0b':'#005072',2*u,'none','polyline',`stroke-dasharray="${4*u} ${3*u}" pointer-events="none"`)
     }
     if(d.dots.length)out+='<g opacity=".7" pointer-events="none">'+d.dots.map(q=>circle(mul(q,s),Math.max(.65*u,d.step*s*.61),'#d44325','none',0)).join('')+'</g>'
   }
@@ -374,13 +429,13 @@ function modelLegend(scope){
     if(!groups.has(id))groups.set(id,[])
     groups.get(id).push(h)
   }
-  if(groups.size<2)return ''
+  if(!groups.size)return ''
   const lines=Array.from(groups.entries()).sort((a,b)=>Number(!!a[1][0].box)-Number(!!b[1][0].box)||b[1][0].r-a[1][0].r)
   const row=([name,heads])=>{
     const h=heads[0],rs=heads.map(g=>g.r)
     const min=fmt(Math.min(...rs)),max=fmt(Math.max(...rs))
     const desc=h.box?[...new Set(heads.map(size))].join(' / '):'Радиус '+min+(min===max?'':'–'+max)+' м'
-    return '<button type="button" style="--inkColor:'+ink(h)+'" data-model="'+name+'" aria-pressed="'+(model===name)+'" '+(mode?'disabled':'')+'><i></i><span>'+name+'<small>'+desc+'</small></span><b>'+heads.length+' шт.</b></button>'
+    return '<button type="button" style="--inkColor:'+ink(h)+'" data-model="'+name+'" aria-pressed="'+(model===name)+'" '+(mode?'disabled':'')+'><i></i><span>'+name+'<small>'+desc+' · '+[...new Set(heads.map(g=>fmt(g.bar)))].join(' / ')+' бар</small></span><b>'+heads.length+' шт.</b></button>'
   }
   return '<div class="mix"><h3>Подбор сопел</h3>'+lines.map(row).join('')+'<p class="fine">'+(model?'Повторное нажатие покажет все сопла.':'Нажмите на модель, чтобы выделить её на плане.')+'</p></div>'
 }
@@ -399,14 +454,21 @@ function render(){
   let title=selected?'Газон '+(selected.i+1):'Весь участок'
   const metric=(title,v)=>`<span><strong>${v}</strong>${title}</span>`
   const bad=[...new Set(scope.flatMap(d=>d.warnings))]
+  const off=total?sum('spill')/total*100:0
+  const maxCount=Math.max(0,...scope.map(d=>d.peak))
+  const same=scope.every(d=>d.within)
+  const mutual=scope.reduce((n,d)=>n+d.links.length-d.broken.length,0)
+  const pairs=scope.reduce((n,d)=>n+d.links.length,0)
+  const oneWay=pairs-mutual-sum('neither')
   $('summary').innerHTML=lawns.length?
-    `<h2>${title}</h2><div class="measureline">${metric('Площадь',fmt(total,1)+' м²')}${metric('Дождевателей',scope.reduce((n,d)=>n+d.heads.length,0))}${metric('Покрытие',percent(avg('coverage')))}${metric('Перекрытие',percent(avg('overlap')))}</div>
-    <p class="fine">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
+    `<h2>${title}</h2><div class="measureline">${metric('Площадь',fmt(total,1)+' м²')}${metric('Дождевателей',scope.reduce((n,d)=>n+d.heads.length,0))}${metric('Покрытие',percent(avg('coverage')))}${metric('За контуром',total?fmt(off,2)+'%':'—')}</div>
+    ${same?'<p class="status-ok">Сухая площадь и выход за край в пределах 5%</p>':''}
+    <p class="fine spill-key">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
     ${docState.lessSpill?'<p class="fine">Обычный вариант — '+scope.reduce((n,d)=>n+d.baseline.count,0)+' шт., за контуром ≈ '+fmt(scope.reduce((n,d)=>n+d.baseline.spill,0))+' м². Если показатели совпадают, подходящего улучшения нет.</p>':''}
-    <p class="fine">Взаимный долив у ${scope.reduce((n,d)=>n+d.links.length-d.broken.length,0)} из ${scope.reduce((n,d)=>n+d.links.length,0)} назначенных пар. ${selected?selected.style+'.':''}</p>
+    <p class="fine">Взаимный долив у ${mutual} из ${pairs} пар.${oneWay?' В одну сторону — '+oneWay+'.':''}${sum('neither')?' Без долива — '+sum('neither')+'.':''} ${selected?selected.style+'.':''}</p>
     ${modelLegend(scope)}
         ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
-    <p class="fine">Геометрия по сетке с шагом до ${fmt(Math.ceil(Math.max(...scope.map(d=>d.step))*100))} см. Равномерность осадков не измерялась.</p>`:
+    <p class="fine">Перекрытие — ${percent(avg('overlap'))}. Максимум секторов в точке — ${maxCount}. Шаг сетки до ${fmt(Math.ceil(Math.max(...scope.map(d=>d.step))*100))} см. Равномерность осадков не измерялась.</p>`:
     '<h2>'+(docState.scale?'Обведите газон':'Задайте масштаб')+'</h2><p class="fine">'+(docState.scale?'По углам и сторонам газона появятся дождеватели. Для дорожек и клумб добавьте отдельные контуры.':'Для точности используйте длинную сторону забора или размерную линию чертежа. Затем отметьте границы газона.')+'</p>'
   show('shapeList',!!docState.shapes.length)
   $('shapeList').innerHTML='<h3>Контуры</h3>'+docState.shapes.map((s,i)=>`<div class="item"><button data-select="${i}" class="${chosen===i?'active':'outline'}" ${draft.length||mode==='measure'?'disabled':''}>${names[s.type]} ${i+1}<span>${fmt(Math.abs(Geo.area(s.points))*docState.scale**2,1)} м²</span></button><button class="icon" data-edit="${i}" title="Изменить" aria-label="Изменить контур ${i+1}" ${draft.length||mode==='measure'?'disabled':''}>${ic('pen',17)}</button><button class="icon" title="Удалить" aria-label="Удалить контур ${i+1}" data-delete="${i}" ${draft.length||mode==='measure'?'disabled':''}>${ic('trash',17)}</button></div>`).join('')+(selected?'<div class="infoRow"><button class="text" data-select="-1">Показать весь участок</button></div>':'')
@@ -421,11 +483,13 @@ function inspect(){
   const reaches=h.incoming.map(i=>i+1+h.off)
   const links=h.neighbours.map(i=>i+1+h.off)
   const text=h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
-    h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Промежуточная позиция делит длинную сторону на равные шаги.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
+    h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Радиус выбран с учётом соседей и ширины газона.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
+  const adjust=h.box?'':'<p>Полный радиус '+(h.estimated?'≈ ':'')+fmt(h.nominal)+' м. '+(h.r<h.nominal-.005?'Уменьшить примерно на '+fmt(100*(1-h.r/h.nominal),1)+'%.':'Без уменьшения.')+' Нижняя граница '+(h.name==='MP-800SR'?'':'≈ ')+fmt(h.min,3)+' м.</p>'
+  const estimate=h.estimated?'<p class="fine">Для 3 бар взята оценка между табличными значениями 2,4 и 3,1 бар.</p>':''
   $('detail').innerHTML=`<h3>№ ${h.n} · ${h.role}</h3><b>${h.sku}</b><p>${text}</p>
   <p>${h.box?size(h):'Сектор '+fmt(h.arc,1)+'°, радиус '+size(h)+'. До дальнего из назначенных соседей '+fmt(h.need)+' м.'}</p>
-  <p>Поливают эту точку — ${reaches.join(', ')||'нет'}.<br>Назначенные соседи — ${links.join(', ')||'нет'}.</p>
-  <p>${fmt(h.bar)} бар · ${fmt(h.flow)} л/мин</p><button class="text" id="allHeads">Все дождеватели</button>`
+  ${adjust}<p>Поливают эту точку — ${reaches.join(', ')||'нет'}.<br>Назначенные соседи — ${links.join(', ')||'нет'}.</p>
+  <p>${fmt(h.bar)} бар · ${h.estimated?'≈ ':''}${fmt(h.flow)} л/мин до настройки</p>${estimate}<button class="text" id="allHeads">Все дождеватели</button>`
   $('allHeads').onclick=()=>{focusHead=0;refresh()}
 }
 $('shapeList').onclick=e=>{
@@ -441,13 +505,15 @@ const size=h=>h.box?fmt(h.width)+' × '+fmt(h.length)+' м':fmt(h.r)+' м'
 function hydraulic(){
   let flow=numeric(docState.flow)
   if(!Number.isFinite(flow)||flow>5000||flow<=0)flow=0
+  const total=view.heads.reduce((sum,h)=>sum+h.flow,0)
+  $('flowTotal').textContent='Сумма по всему участку ≈ '+fmt(total)+' л/мин до настройки радиусов. Очереди работают по отдельности.'
   const z=view.zones=Irrigation.zones(view.heads,flow)
-  $('zones').innerHTML=!flow?'<p class="fine">'+(docState.flow?'Укажите подачу от 0 до 5000 л/мин.':'Укажите расход воды при работающем поливе, чтобы сгруппировать сопла.')+'</p>':
+  $('zones').innerHTML=!flow?'<p class="fine">'+(docState.flow?'Укажите подачу от 0 до 5000 л/мин.':'Можно заполнить позже. На расстановку дождевателей это не влияет.')+'</p>':
     (z.unassigned.length?'<p class="notice">Подача ниже расхода сопел № '+z.unassigned.map(i=>i+1).join(', ')+'. Они остались без очереди.</p>':'')+
-    '<div class="infoRow">'+z.items.map((item,i)=>`<button data-zone="${i}" class="${zone===i?'active':'outline'}">${i+1} · ${fmt(item.flow)} л/мин</button>`).join('')+'</div><p class="fine">Для просмотра нажмите на очередь. Повторное нажатие покажет все.</p>'
+    '<div class="infoRow">'+z.items.map((item,i)=>`<button data-zone="${i}" class="${zone===i?'active':'outline'}">${i+1} · ${fmt(item.flow)} л/мин</button>`).join('')+'</div><p class="fine">Предварительные очереди без расчёта труб и насоса. Нажмите на очередь, чтобы выделить её на плане.</p>'
   const g=[]
   z.items.forEach((item,i)=>item.ids.forEach(id=>g[id]=i+1))
-  view.rows=view.heads.map((h,i)=>[i+1,h.role,h.sku,size(h),h.box?'—':fmt(h.arc,1)+'°',fmt(h.bar),fmt(h.flow),g[i]||'—'])
+  view.rows=view.heads.map((h,i)=>[i+1,h.role,h.sku,size(h),h.box?'—':fmt(h.arc,1)+'°',fmt(h.bar),(h.estimated?'≈ ':'')+fmt(h.flow),g[i]||'—'])
   $('rows').innerHTML=view.rows.map(row=>`<tr class="${focusHead===row[0]?'selected':''}"><td><button data-id="${row[0]}">${row[0]}</button></td>${row.slice(1).map(x=>'<td>'+x+'</td>').join('')}</tr>`).join('')
 }
 $('zones').onclick=e=>{
@@ -465,14 +531,18 @@ $('rows').onclick=e=>{
   }
 }
 $('csv').onclick=()=>{
-  const fields=['Номер','Позиция','Модель','Радиус или полоса','Сектор','Давление, бар','Табличный расход, л/мин','Очередь','От левого края, м','От верхнего края, м','Начало сектора по часовой от оси X, град','Назначенные соседи','Входящий полив от','Замечания']
+  const fields=['Номер','Позиция','Модель','Радиус или полоса','Сектор','Давление, бар','Расход до регулировки, л/мин','Очередь','От левого края, м','От верхнего края, м','Начало сектора по часовой от оси X, град','Назначенные соседи','Входящий полив от','Полный радиус, м','Минимум, м','Уменьшение радиуса, %','Источник расхода','Замечания']
   const rows=view.rows.map((r,i)=>{
     const h=view.heads[i],list=xs=>xs.map(k=>k+1+h.off).join(' / ')
-    return [...r,fmt(h.p[0]),fmt(h.p[1]),fmt(h.start,1),list(h.neighbours),list(h.incoming),view.lawns.find(d=>d.i===h.i).warnings.join(' ')]
+    const row=r.slice()
+    row[6]=fmt(h.flow)
+    return [...row,fmt(h.p[0]),fmt(h.p[1]),fmt(h.start,1),list(h.neighbours),list(h.incoming),
+      h.box?'':fmt(h.nominal),h.box?'':fmt(h.min,3),h.box?'':fmt(100*(1-h.r/h.nominal),1),
+      h.estimated?'Оценка между 2,4 и 3,1 бар':h.flowArc?'Таблица Hunter, '+h.flowArc+'°':'Таблица Hunter',
+      view.lawns.find(d=>d.i===h.i).warnings.join(' ')]
   })
-  download('Deltser-MP.csv','\uFEFF'+[fields,...rows].map(r=>r.map(s=>'"'+String(s).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
+  download('Deltser-poliv.csv','\uFEFF'+[fields,...rows].map(r=>r.map(s=>'"'+String(s).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }
-let printState
 window.onbeforeprint=()=>{
   if(!source)return
   printState=[chosen,focusHead,zone,$('numbers').checked,$('spray').checked,model]

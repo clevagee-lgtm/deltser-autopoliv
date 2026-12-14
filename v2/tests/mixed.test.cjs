@@ -63,7 +63,12 @@ test('a lower-spill layout may increase count without losing coverage',()=>{
 test('mixed radial families are also available outside the strip layouts',()=>{
   const p=[[0,0],[5,0],[5,3],[11,3],[11,5.5],[0,5.5]]
   const d=I.design(p)
-  check(d,p)
+  // A smaller throw at the step saves more than half the original 5 m²
+  // of overspray. Allow one-way pairs and audit incoming water separately.
+  assert.ok(d.heads.length<=13&&d.within&&d.spill<2.5)
+  assert.equal(d.bad+d.near+d.missing+d.unpaired,0)
+  assert.equal(d.dry,0)
+  assert.ok(d.heads.every(h=>G.contains(h.p,p)&&h.incoming.length>0&&h.r>=h.min-G.E&&h.r<=h.nominal+G.E))
   assert.ok(d.heads.some(h=>h.series==='MP'))
   assert.ok(d.heads.some(h=>h.series==='MP800'))
 })
