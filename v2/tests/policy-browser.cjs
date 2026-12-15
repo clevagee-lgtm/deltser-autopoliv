@@ -1,0 +1,81 @@
+const {chromium}=require('playwright'),{pathToFileURL}=require('node:url')
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+const dest=path.resolve(process.env.QA_OUTPUT||'qa')
+fs.mkdirSync(dest,{recursive:true})
+;(async()=>{
+ const browser=await chromium.launch({channel:process.env.QA_BROWSER||'msedge',headless:true})
+ try{
+  for(const width of [1440,390]){
+    const touch=width<500,errors=[]
+    const p=await browser.newPage({offline:true,isMobile:touch,hasTouch:touch,viewport:{width,height:940},reducedMotion:'reduce'})
+    p.on('pageerror',e=>errors.push(e.message))
+    p.on('dialog',d=>d.accept());p.setDefaultTimeout(8000)
+    const click=sel=>touch?p.tap(sel):p.click(sel)
+    const shoot=name=>p.screenshot({path:path.join(dest,name+width+'.png'),fullPage:true})
+    const table=()=>p.locator('#rows').innerText()
+    const summary=()=>p.locator('#summary').innerText()
+    const download=async(sel,name)=>{
+      const dl=p.waitForEvent('download')
+      await click(sel)
+      const file=path.join(dest,name)
+      await (await dl).saveAs(file)
+      return file
+    }
+    await p.goto(pathToFileURL(path.resolve(touch?'Deltser-poliv.html':'dist/index.html')).href)
+    await click('#smallDemo')
+    await p.locator('#studio').waitFor()
+    const rows=await table()
+    console.log(width,rows,(await p.locator('#zones').innerText()))
+    await shoot('families')
+    assert.match(rows,/MP-LCS-515\s+MP Rotator/)
+    assert.match(rows,/\sRCS-515\s+Статика/)
+    assert.match(rows,/\s6A\s+Статика/)
+    assert.doesNotMatch(rows,/MP-?8|MPR-|чёрн|2,1\s+\d/)
+    assert.match(await summary(),/2,0 бар в отдельной очереди/)
+    const zones=await p.locator('[data-zone]').allInnerTexts()
+    assert.equal(zones.length,2)
+    assert.ok(zones.some(s=>s.includes('Статика')&&s.includes('2,0 бар')))
+    assert.ok(zones.some(s=>s.includes('MP Rotator')&&s.includes('2,8 бар')))
+    const splits=await p.locator('#rows tr').evaluateAll(trs=>trs.map(r=>[...r.cells].map(c=>c.textContent)))
+    for(const row of splits){
+      assert.equal(row.length,9)
+      assert.equal(row[6],row[3]==='Статика'?'2,0':'2,8')
+      assert.ok(zones[row[8]-1].includes(row[3]))
+    }
+    for(const [key,family,flow] of [['Полосовые MP','MP Rotator','0,72'],['Полосовая статика','Статика','2,4']]){
+      await click('[data-model="'+key+'"]')
+      const active=p.locator('g[opacity="1"] [data-head]')
+      assert.equal(await active.count(),2)
+      const id=await active.first().getAttribute('data-head')
+      await click('[data-head="'+id+'"]')
+      const detail=await p.locator('#detail').innerText()
+      assert.ok(detail.includes(family)&&detail.includes(flow+' л/мин'))
+      if(family==='Статика')assert.ok(detail.includes('Отдельная очередь'))
+      await click('#allHeads')
+    }
+    await click('[data-zone="1"] span')
+    assert.equal(await p.locator('g[opacity="1"] [data-head]').count(),splits.filter(r=>r[8]==='2').length)
+    await p.fill('#flow','6')
+    assert.ok(await p.locator('[data-zone]').count()>2)
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width)
+    await p.fill('#flow','80')
+    if(!touch){
+      const file=await download('#csv','families.csv')
+      const lines=fs.readFileSync(file,'utf8').trim().split('\n').map(s=>s.split(';'))
+      assert.equal(lines.length,splits.length+1)
+      assert.ok(lines.slice(1).every((r,i)=>r.length===lines[0].length&&r[3]==='"'+splits[i][3]+'"'&&r[8]==='"'+splits[i][8]+'"'))
+      assert.ok(lines.slice(1).some(r=>r[2]==='"LCS-515"'&&r[6]==='"2,0"'&&r[7]==='"2,4"'))
+      const project=await download('#save','families.json')
+      await p.emulateMedia({media:'print'})
+      await p.pdf({path:path.join(dest,'families.pdf'),printBackground:true,preferCSSPageSize:true})
+      await p.emulateMedia({media:'screen'})
+      await click('#home');await p.setInputFiles('#json',project)
+      await p.locator('#studio').waitFor()
+      assert.equal(await table(),rows)
+    }
+    assert.deepEqual(errors,[])
+    await p.close()
+  }
+  console.log('PASS MP and spray strips, separate supply, reload, summary, selection and CSV')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

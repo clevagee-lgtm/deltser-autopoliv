@@ -66,7 +66,9 @@ test('strip pattern: alternating sides, both ends, true boxes, separate supply',
   assert.equal(d.heads.filter(h=>h.sku==='MP-LCS-515').length,1)
   assert.equal(d.heads.filter(h=>h.sku==='MP-RCS-515').length,1)
   assert.ok(d.heads.every(h=>h.box&&h.bar===2.8))
-  assert.ok(compare(rect(0,0,12.6,1.2),4).heads.every(h=>h.bar===2.1))
+  const narrow=compare(rect(0,0,12.6,1.2),5)
+  assert.equal(narrow.spill,0)
+  assert.ok(narrow.heads.every(h=>h.bar===2.8&&Math.abs(h.width-1.2)<1e-6&&Math.abs(h.factor-.8)<1e-6))
 })
 test('forbidden island remains dry, no positions inside',()=>{
   const hole=rect(6,6,6,6)
@@ -154,14 +156,12 @@ test('water savings keep coverage and link quality within the count limit',()=>{
   assert.ok(save.near<=normal.near&&save.broken.length<=normal.broken.length)
   assert.ok(save.missing<=normal.missing&&save.bad<=normal.bad)
 })
-test('MP-800SR has no 270 degree variant, low-pressure option for 2 m',()=>{
-  assert.ok(!C.options(270,'MP800').some(h=>h.name==='MP-800SR'))
-  assert.ok(C.options(270,'MP800').some(h=>h.sku==='MP-815-210'))
-  const d=compare(rect(0,0,12,2),14)
+test('a two metre strip uses two opposing runs with MP pressure',()=>{
+  const d=compare(rect(0,0,12,2),8)
   assert.equal(d.spill,0)
-  assert.ok(d.heads.every(h=>h.name==='MP-800SR'&&h.bar===2.1))
-  const heads=d.heads.concat(C.options(90,'MP800').filter(h=>h.bar===2.8))
-  assert.equal(I.zones(heads,1000).items.length,2)
+  assert.ok(d.heads.every(h=>h.box&&h.series==='MP'&&h.bar===2.8))
+  assert.equal(d.heads.filter(h=>h.name==='MP-SS-530').length,4)
+  assert.equal(I.zones(d.heads,1000).items.length,1)
 })
 test('no invented coverage on an excluded lawn',()=>{
   const p=rect(0,0,5,5)

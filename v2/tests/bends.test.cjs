@@ -38,8 +38,10 @@ test('the 5° allowance keeps true sectors and honest links on either side of 27
     const p=notch(delta),d=I.design(p),h=at(d,p[3])
     assert.ok(h&&d.coverage>=95)
     if(delta>5){
-      assert.ok(h.arc>275&&h.arc<360)
-      assert.equal(h.series,'Rotor')
+      assert.equal(h.arc,270)
+      assert.equal(h.series,'MP')
+      assert.ok(d.warnings.some(s=>s.includes('больше 275°')))
+      assert.ok(h.originalArc>275&&h.originalArc<360)
     }else{
       assert.ok(Math.abs(h.arc-Math.min(270,270+delta))<1e-5)
       assert.ok(h.sku.endsWith('-210'))

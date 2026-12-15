@@ -55,13 +55,13 @@ test('20 m square: nine rotors at 3 bar with sector-specific nozzles',()=>{
   assert.ok(d.heads.find(h=>h.arc===360).flow>d.heads.find(h=>h.arc===180).flow)
   assert.equal(d.spill,0);assert.equal(d.dry,0)
 })
-test('real SR minimum and distinct pressure rows',()=>{
+test('MP1000 has two pressure rows and real adjustment limits',()=>{
   const row=(name,bar,arc,f)=>C.options(arc,f).find(h=>h.bar===bar&&h.name===name)
-  assert.equal(row('MP-800SR',2.8,180,'MP800').min,2.4)
-  assert.equal(row('MP-800SR',2.1,90,'MP800').min,1.8)
+  assert.ok(Math.abs(row('MP-1000',2.8,180,'MP').min-3.075)<1e-6)
+  assert.equal(row('MP-1000',2.1,90,'MP'),undefined)
   assert.equal(row('MP-1000',3,90,'MP').nominal,4.3)
   assert.equal(row('MP-2000',3,180,'MP').flow,3.22)
-  assert.equal(row('MP-820',3,270,'MP800'),undefined)
+  assert.equal(C.options(270,'MP800').length,0)
 })
 test('count intense overlap separately from harmless double and triple coverage',()=>{
   const ring=rect(5,5),h={p:[0,0],start:0,arc:90,r:3}

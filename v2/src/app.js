@@ -28,11 +28,14 @@ function sectorPath(h,s){
   return `M${p.join(' ')} L${edge(h.start)} A${r} ${r} 0 ${h.arc>180?1:0} 1 ${edge(h.start+h.arc)}Z`
 }
 const circle=(q,r,fill,stroke,w,attrs='')=>`<circle cx="${q[0]}" cy="${q[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" ${attrs}/>`
-const groupName=h=>h.box?'Полосовые':h.name
-const ink=h=>h.box?'#ad530f':h.series==='Rotor'?'#70419d':h.series==='MP800'?'#00725d':'#006caf'
+const familyName=h=>({MP:'MP Rotator',Static:'Статика',Rotor:'Ротор'})[h.series]
+const groupName=h=>h.box?(h.series==='MP'?'Полосовые MP':'Полосовая статика'):h.series==='Static'?'Статика · '+h.name:h.name
+const supplyNote='Статика работает при 2,0 бар в отдельной очереди. Полосовые сопла включаются со своим семейством.'
+const pressure=h=>h.bar.toLocaleString('ru-RU',{minimumFractionDigits:1})
+const ink=h=>h.series==='Static'?'#00725d':h.box?'#ad530f':h.series==='Rotor'?'#70419d':'#006caf'
 let model=''
 function sprayPath(h,s,unit,selected,dim=false){
-  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':ink(h)}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':h.box?'#ff942a':h.series==='Rotor'?'#9466db':h.series==='MP800'?'#0fb998':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
+  return `<path d="${sectorPath(h,s)}" pointer-events="none" stroke="${selected?'#004c9b':ink(h)}" stroke-width="${unit*(selected?2.6:1.15)}" fill="${selected?'#145cd9':h.series==='Static'?'#0fb998':h.box?'#ff942a':h.series==='Rotor'?'#9466db':'#199cf0'}" fill-opacity="${selected?.32:.15}" opacity="${dim?.16:1}"/>`
 }
 function marker(h,s,unit,n,sel,number=true){
   const [x,y]=mul(h.p,s)
@@ -211,6 +214,36 @@ $('taperDemo').onclick=async()=>{
   canvas.getContext('2d').drawImage(im,18,24,848,476,0,0,canvas.width,canvas.height)
   const outline=[[0,0],[15.75,-.062],[15.656,7.673],[.062,2.889]]
   await trial(canvas,'Учебный газон • Трапеция',outline.map(([x,y])=>[(50+20*x)*s,(53+20*y)*s]),1/(20*s))
+}
+// Three editable outlines, no stored models or precomputed positions.
+$('smallDemo').onclick=async()=>{
+  const c=document.createElement('canvas'),s=100
+  c.width=1950;c.height=900
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='#f6f7f0';ctx.fillRect(0,0,c.width,c.height)
+  ctx.strokeStyle='#e3e9df';ctx.lineWidth=2
+  ctx.beginPath()
+  for(let x=50;x<c.width;x+=s){ctx.moveTo(x,0);ctx.lineTo(x,c.height)}
+  for(let y=50;y<c.height;y+=s){ctx.moveTo(0,y);ctx.lineTo(c.width,y)}
+  ctx.stroke()
+  function plot(x,y,outline,title){
+    const points=outline.map(([u,v])=>[(u+x)*s,(v+y)*s])
+    ctx.beginPath();points.forEach(([a,b])=>ctx.lineTo(a,b));ctx.closePath()
+    ctx.fillStyle='#d2eab6';ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#75995a';ctx.stroke()
+    ctx.font='600 34px Segoe UI,Arial';ctx.fillStyle='#23493c'
+    ctx.fillText(title,x*s,y*s-58)
+    return {type:'lawn',points}
+  }
+  const shapes=[
+    plot(1,2,[[0,0],[6,0],[10,1.7],[10,3.3],[6,5],[0,5]],'01   Газон с узким торцом'),
+    plot(12.2,1.5,[[0,0],[3,0],[2.5,2],[0,1.5]],'02   Трапеция'),
+    plot(12.2,5.3,[[0,0],[6.5,0],[6.5,1.5],[2,1.5],[2,2.5],[0,2.5]],'03   Узкий участок')
+  ]
+  ctx.fillStyle='#46675c';ctx.font='32px Segoe UI,Arial'
+  ctx.fillText('1 клетка = 1 м',100,818)
+  const image=await decode(c.toDataURL())
+  loadWorkspace(image,'Учебный участок • MP и статика',{shapes,scale:1/s,paths:false,flow:'80'})
+  chosen=-1;refresh()
 }
 $('rotorDemo').onclick=async()=>{
   const c=document.createElement('canvas')
@@ -435,7 +468,7 @@ function modelLegend(scope){
     const h=heads[0],rs=heads.map(g=>g.r)
     const min=fmt(Math.min(...rs)),max=fmt(Math.max(...rs))
     const desc=h.box?[...new Set(heads.map(size))].join(' / '):'Радиус '+min+(min===max?'':'–'+max)+' м'
-    return '<button type="button" style="--inkColor:'+ink(h)+'" data-model="'+name+'" aria-pressed="'+(model===name)+'" '+(mode?'disabled':'')+'><i></i><span>'+name+'<small>'+desc+' · '+[...new Set(heads.map(g=>fmt(g.bar)))].join(' / ')+' бар</small></span><b>'+heads.length+' шт.</b></button>'
+    return '<button type="button" style="--inkColor:'+ink(h)+'" data-model="'+name+'" aria-pressed="'+(model===name)+'" '+(mode?'disabled':'')+'><i></i><span>'+name+'<small>'+desc+' · '+[...new Set(heads.map(g=>pressure(g)))].join(' / ')+' бар</small></span><b>'+heads.length+' шт.</b></button>'
   }
   return '<div class="mix"><h3>Подбор сопел</h3>'+lines.map(row).join('')+'<p class="fine">'+(model?'Повторное нажатие покажет все сопла.':'Нажмите на модель, чтобы выделить её на плане.')+'</p></div>'
 }
@@ -453,7 +486,14 @@ function render(){
   const avg=k=>total?scope.reduce((a,d)=>a+d.area*d[k],0)/total:0
   let title=selected?'Газон '+(selected.i+1):'Весь участок'
   const metric=(title,v)=>`<span><strong>${v}</strong>${title}</span>`
-  const bad=[...new Set(scope.flatMap(d=>d.warnings))]
+  const bad=[...new Set(scope.flatMap(d=>d.warnings.filter(v=>!v.startsWith('Проверьте пары с недолётом'))))]
+  const uncaught=scope.flatMap(d=>d.heads.flatMap((h,j)=>h.box&&!h.incoming.length?[d.off+j+1]:[]))
+  if(uncaught.length){
+    const i=bad.findIndex(x=>x.startsWith('До части полосовых сопел'))
+    if(i!==-1)bad[i]='Полосовые сопла без входящего полива — № '+uncaught.join(', ')+'.'
+  }
+  const gaps=scope.reduce((n,d)=>n+(d.largeGaps||0),0)
+  if(gaps)bad.unshift('Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+gaps+'.')
   const off=total?sum('spill')/total*100:0
   const maxCount=Math.max(0,...scope.map(d=>d.peak))
   const same=scope.every(d=>d.within)
@@ -466,6 +506,7 @@ function render(){
     <p class="fine spill-key">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
     ${docState.lessSpill?'<p class="fine">Обычный вариант — '+scope.reduce((n,d)=>n+d.baseline.count,0)+' шт., за контуром ≈ '+fmt(scope.reduce((n,d)=>n+d.baseline.spill,0))+' м². Если показатели совпадают, подходящего улучшения нет.</p>':''}
     <p class="fine">Взаимный долив у ${mutual} из ${pairs} пар.${oneWay?' В одну сторону — '+oneWay+'.':''}${sum('neither')?' Без долива — '+sum('neither')+'.':''} ${selected?selected.style+'.':''}</p>
+    ${scope.some(d=>d.heads.some(h=>h.series==='Static'))?'<p class="supply">'+supplyNote+'</p>':''}
     ${modelLegend(scope)}
         ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
     <p class="fine">Перекрытие — ${percent(avg('overlap'))}. Максимум секторов в точке — ${maxCount}. Шаг сетки до ${fmt(Math.ceil(Math.max(...scope.map(d=>d.step))*100))} см. Равномерность осадков не измерялась.</p>`:
@@ -486,17 +527,19 @@ function inspect(){
   if(!h)return
   const reaches=h.incoming.map(i=>i+1+h.off)
   const links=h.neighbours.map(i=>i+1+h.off)
-  const text=h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
+  const text=h.tip?'Узкий торец газона. Полоса направлена вдоль края. Небольшой недолёт до противоположного дождевателя возможен.':
+    h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
     h.arc===270&&h.originalArc>270?'Угол контура '+fmt(h.originalArc,2)+'°. Сопло 210–270° выставлено на 270°. Проверьте узкую полоску у края сектора.':
     h.bend?'Дождеватель стоит на изломе границы. Сектор направлен вдоль её сторон.':
     h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Радиус выбран с учётом соседей и ширины газона.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
-  const adjust=h.box?'':'<p>Полный радиус '+(h.estimated?'≈ ':'')+fmt(h.nominal)+' м. '+(h.r<h.nominal-.005?'Уменьшить примерно на '+fmt(100*(1-h.r/h.nominal),1)+'%.':'Без уменьшения.')+' Нижняя граница '+(h.name==='MP-800SR'?'':'≈ ')+fmt(h.min,3)+' м.</p>'
-  const estimate=h.estimated?'<p class="fine">Для 3 бар взята оценка между табличными значениями 2,4 и 3,1 бар.</p>':''
-  $('detail').innerHTML=`<h3>№ ${h.n} · ${h.role}</h3><b>${h.sku}</b><p>${text}</p>
+  const adjust=h.box?(h.factor<1?'<p>Уменьшить дальность примерно на '+fmt(100*(1-h.factor),1)+'%. Размер полосы оценочный.</p>':''):
+    '<p>Полный радиус '+fmt(h.nominal)+' м. '+(h.r<h.nominal-.005?'Уменьшить примерно на '+fmt(100*(1-h.r/h.nominal),1)+'%.':'Без уменьшения.')+' Нижняя граница ≈ '+fmt(h.min,3)+' м.</p>'
+  const separation=h.series==='Static'?'<p class="supply">Отдельная очередь для статики. С MP не включать.</p>':''
+  $('detail').innerHTML=`<h3>№ ${h.n} · ${h.role}</h3><b>${h.sku}</b><p>${familyName(h)} · ${pressure(h)} бар</p><p>${text}</p>
   <p>${h.box?size(h):'Сектор '+fmt(h.arc,1)+'°, радиус '+size(h)+'. До дальнего из назначенных соседей '+fmt(h.need)+' м.'}</p>
   ${adjust}<p>Достаёт до позиций — ${outgoing(h).join(', ')||'нет'}.<br>Поливают эту точку — ${reaches.join(', ')||'нет'}.<br>Назначенные соседи — ${links.join(', ')||'нет'}.</p>
-  <p>${fmt(h.bar)} бар · ${h.estimated?'≈ ':''}${fmt(h.flow)} л/мин до настройки</p>${estimate}<button class="text" id="allHeads">Все дождеватели</button>`
-  $('allHeads').onclick=()=>{focusHead=0;refresh()}
+  <p>${fmt(h.flow)} л/мин до настройки</p>${separation}<button class="text" id="allHeads">Все дождеватели</button>`
+  $('allHeads').onclick=()=>{focusHead=0;if(view.lawns.length>1)chosen=-1;refresh()}
 }
 $('shapeList').onclick=e=>{
   const b=e.target.closest('button');if(!b||draft.length||mode==='measure')return
@@ -516,15 +559,16 @@ function hydraulic(){
   const z=view.zones=Irrigation.zones(view.heads,flow)
   $('zones').innerHTML=!flow?'<p class="fine">'+(docState.flow?'Укажите подачу от 0 до 5000 л/мин.':'Можно заполнить позже. На расстановку дождевателей это не влияет.')+'</p>':
     (z.unassigned.length?'<p class="notice">Подача ниже расхода сопел № '+z.unassigned.map(i=>i+1).join(', ')+'. Они остались без очереди.</p>':'')+
-    '<div class="infoRow">'+z.items.map((item,i)=>`<button data-zone="${i}" class="${zone===i?'active':'outline'}">${i+1} · ${fmt(item.flow)} л/мин</button>`).join('')+'</div><p class="fine">Предварительные очереди без расчёта труб и насоса. Нажмите на очередь, чтобы выделить её на плане.</p>'
+    '<div class="infoRow">'+z.items.map((item,i)=>`<button data-zone="${i}" class="${zone===i?'active':'outline'}"><span>${i+1} · ${familyName(view.heads[item.ids[0]])} · ${pressure(view.heads[item.ids[0]])} бар</span><b>${fmt(item.flow)} л/мин</b></button>`).join('')+'</div><p class="fine">Предварительные очереди без расчёта труб и насоса. Нажмите на очередь, чтобы выделить её на плане.</p>'
   const g=[]
   z.items.forEach((item,i)=>item.ids.forEach(id=>g[id]=i+1))
-  view.rows=view.heads.map((h,i)=>[i+1,h.role,h.sku,size(h),h.box?'—':fmt(h.arc,1)+'°',fmt(h.bar),(h.estimated?'≈ ':'')+fmt(h.flow),g[i]||'—'])
+  view.rows=view.heads.map((h,i)=>[i+1,h.role,h.sku,familyName(h),size(h),h.box?'—':fmt(h.arc,1)+'°',pressure(h),fmt(h.flow),g[i]||'—'])
   $('rows').innerHTML=view.rows.map(row=>`<tr class="${focusHead===row[0]?'selected':''}"><td><button data-id="${row[0]}">${row[0]}</button></td>${row.slice(1).map(x=>'<td>'+x+'</td>').join('')}</tr>`).join('')
 }
 $('zones').onclick=e=>{
-  if(e.target.dataset.zone==null)return
-  model='';zone=zone===+e.target.dataset.zone?-1:+e.target.dataset.zone;focusHead=0;refresh()
+  const button=e.target.closest('[data-zone]')
+  if(!button)return
+  model='';zone=zone===+button.dataset.zone?-1:+button.dataset.zone;focusHead=0;refresh()
 }
 $('flow').oninput=e=>{zone=-1;modified=true;docState={...docState,flow:e.target.value};hydraulic();paint()}
 $('rows').onclick=e=>{
@@ -537,15 +581,13 @@ $('rows').onclick=e=>{
   }
 }
 $('csv').onclick=()=>{
-  const fields=['Номер','Позиция','Модель','Радиус или полоса','Сектор','Давление, бар','Расход до регулировки, л/мин','Очередь','От левого края, м','От верхнего края, м','Начало сектора по часовой от оси X, град','Назначенные соседи','Входящий полив от','Полный радиус, м','Минимум, м','Уменьшение радиуса, %','Источник расхода','Замечания','Достаёт до позиций','Угол контура до настройки, град']
+  const fields=['Номер','Позиция','Модель','Тип','Радиус или полоса','Сектор','Давление, бар','Расход до регулировки, л/мин','Очередь','От левого края, м','От верхнего края, м','Начало сектора по часовой от оси X, град','Назначенные соседи','Входящий полив от','Полный радиус, м','Минимум, м','Уменьшение радиуса, %','Источник расхода','Замечания','Достаёт до позиций','Угол контура до настройки, град']
   const rows=view.rows.map((r,i)=>{
     const h=view.heads[i],list=xs=>xs.map(k=>k+1+h.off).join(' / ')
-    const row=r.slice()
-    row[6]=fmt(h.flow)
-    return [...row,fmt(h.p[0]),fmt(h.p[1]),fmt(h.start,1),list(h.neighbours),list(h.incoming),
-      h.box?'':fmt(h.nominal),h.box?'':fmt(h.min,3),h.box?'':fmt(100*(1-h.r/h.nominal),1),
-      h.estimated?'Оценка между 2,4 и 3,1 бар':h.flowArc?'Таблица Hunter, '+h.flowArc+'°':'Таблица Hunter',
-      view.lawns.find(d=>d.i===h.i).warnings.join(' '),outgoing(h).join(' / '),
+    return [...r,fmt(h.p[0]),fmt(h.p[1]),fmt(h.start,1),list(h.neighbours),list(h.incoming),
+      h.box?'':fmt(h.nominal),h.box?'':fmt(h.min,3),h.box?fmt(100*(1-h.factor),1):fmt(100*(1-h.r/h.nominal),1),
+      h.flowArc?'Таблица Hunter, '+h.flowArc+'°':'Таблица Hunter',
+      [...view.lawns.find(d=>d.i===h.i).warnings,h.series==='Static'?'Отдельная очередь для статики.':'',h.box&&h.factor<1?'Расчётный размер полосы.':''].filter(Boolean).join(' '),outgoing(h).join(' / '),
       h.box||h.role==='Внутри'||h.originalArc==null?'':fmt(h.originalArc,2)]
   })
   download('Deltser-poliv.csv','\uFEFF'+[fields,...rows].map(r=>r.map(s=>'"'+String(s).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
