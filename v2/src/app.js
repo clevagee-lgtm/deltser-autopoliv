@@ -476,6 +476,10 @@ function render(){
   show('water',!!heads.length);show('schedule',!!heads.length)
   hydraulic()
 }
+function outgoing(h){
+  const local=h.n-h.off-1
+  return view.heads.filter(g=>g.i===h.i&&g.incoming.includes(local)).map(g=>g.n)
+}
 function inspect(){
   const h=view.heads[focusHead-1]
   show('detail',!!h)
@@ -483,12 +487,14 @@ function inspect(){
   const reaches=h.incoming.map(i=>i+1+h.off)
   const links=h.neighbours.map(i=>i+1+h.off)
   const text=h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
+    h.arc===270&&h.originalArc>270?'Угол контура '+fmt(h.originalArc,2)+'°. Сопло 210–270° выставлено на 270°. Проверьте узкую полоску у края сектора.':
+    h.bend?'Дождеватель стоит на изломе границы. Сектор направлен вдоль её сторон.':
     h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Радиус выбран с учётом соседей и ширины газона.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
   const adjust=h.box?'':'<p>Полный радиус '+(h.estimated?'≈ ':'')+fmt(h.nominal)+' м. '+(h.r<h.nominal-.005?'Уменьшить примерно на '+fmt(100*(1-h.r/h.nominal),1)+'%.':'Без уменьшения.')+' Нижняя граница '+(h.name==='MP-800SR'?'':'≈ ')+fmt(h.min,3)+' м.</p>'
   const estimate=h.estimated?'<p class="fine">Для 3 бар взята оценка между табличными значениями 2,4 и 3,1 бар.</p>':''
   $('detail').innerHTML=`<h3>№ ${h.n} · ${h.role}</h3><b>${h.sku}</b><p>${text}</p>
   <p>${h.box?size(h):'Сектор '+fmt(h.arc,1)+'°, радиус '+size(h)+'. До дальнего из назначенных соседей '+fmt(h.need)+' м.'}</p>
-  ${adjust}<p>Поливают эту точку — ${reaches.join(', ')||'нет'}.<br>Назначенные соседи — ${links.join(', ')||'нет'}.</p>
+  ${adjust}<p>Достаёт до позиций — ${outgoing(h).join(', ')||'нет'}.<br>Поливают эту точку — ${reaches.join(', ')||'нет'}.<br>Назначенные соседи — ${links.join(', ')||'нет'}.</p>
   <p>${fmt(h.bar)} бар · ${h.estimated?'≈ ':''}${fmt(h.flow)} л/мин до настройки</p>${estimate}<button class="text" id="allHeads">Все дождеватели</button>`
   $('allHeads').onclick=()=>{focusHead=0;refresh()}
 }
@@ -531,7 +537,7 @@ $('rows').onclick=e=>{
   }
 }
 $('csv').onclick=()=>{
-  const fields=['Номер','Позиция','Модель','Радиус или полоса','Сектор','Давление, бар','Расход до регулировки, л/мин','Очередь','От левого края, м','От верхнего края, м','Начало сектора по часовой от оси X, град','Назначенные соседи','Входящий полив от','Полный радиус, м','Минимум, м','Уменьшение радиуса, %','Источник расхода','Замечания']
+  const fields=['Номер','Позиция','Модель','Радиус или полоса','Сектор','Давление, бар','Расход до регулировки, л/мин','Очередь','От левого края, м','От верхнего края, м','Начало сектора по часовой от оси X, град','Назначенные соседи','Входящий полив от','Полный радиус, м','Минимум, м','Уменьшение радиуса, %','Источник расхода','Замечания','Достаёт до позиций','Угол контура до настройки, град']
   const rows=view.rows.map((r,i)=>{
     const h=view.heads[i],list=xs=>xs.map(k=>k+1+h.off).join(' / ')
     const row=r.slice()
@@ -539,7 +545,8 @@ $('csv').onclick=()=>{
     return [...row,fmt(h.p[0]),fmt(h.p[1]),fmt(h.start,1),list(h.neighbours),list(h.incoming),
       h.box?'':fmt(h.nominal),h.box?'':fmt(h.min,3),h.box?'':fmt(100*(1-h.r/h.nominal),1),
       h.estimated?'Оценка между 2,4 и 3,1 бар':h.flowArc?'Таблица Hunter, '+h.flowArc+'°':'Таблица Hunter',
-      view.lawns.find(d=>d.i===h.i).warnings.join(' ')]
+      view.lawns.find(d=>d.i===h.i).warnings.join(' '),outgoing(h).join(' / '),
+      h.box||h.role==='Внутри'||h.originalArc==null?'':fmt(h.originalArc,2)]
   })
   download('Deltser-poliv.csv','\uFEFF'+[fields,...rows].map(r=>r.map(s=>'"'+String(s).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }

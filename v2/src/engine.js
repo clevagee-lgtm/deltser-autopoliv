@@ -19,7 +19,7 @@ const Irrigation=(()=>{
   }
   // Corresponding opposite edges use the same number of intervals.
   // Bilinear interpolation keeps each original vertex, including 87/93 degree corners.
-  function quad(p,target,steps=null,rows=null){
+  function quad(p,target,steps=null,rows=null,original=p){
     const m=nodes(),[a,b,c,d]=p
     const nx=steps?steps.length-1:ceil(Math.max(dist(a,b),dist(d,c))/target)
     const ny=rows||ceil(Math.max(dist(b,c),dist(a,d))/target)
@@ -41,6 +41,14 @@ const Irrigation=(()=>{
       const id=insert(m,q,s,corner?mod(angle(q,to)-s):from?180:360,corner?'Угол':from?'Край':'Внутри')
       if(i)connect(m,id,id-1)
       if(j)connect(m,id,id-nx-1)
+    }
+    if(original!==p){
+      const ids=[]
+      for(let i=0;i<nx;i++)ids.push(i)
+      for(let j=0;j<ny;j++)ids.push(j*(nx+1)+nx)
+      for(let i=nx;i>0;i--)ids.push(ny*(nx+1)+i)
+      for(let j=ny;j>0;j--)ids.push(j*(nx+1))
+      followEdge(m,ids,original)
     }
     m.style='Сетка по сторонам'
     return m
@@ -83,7 +91,73 @@ const Irrigation=(()=>{
     grid.style='Сетка по контуру'
     return grid
   }
-  function irregular(poly,holes,target){
+  // The chord between two retained vertices is only for deciding how many
+  // intervals to try. Put the intermediate stations back on that same run
+  // of the original boundary, never across a gap to an unrelated side.
+  function followEdge(m,ids,p){
+    if(!m||p.length<4||!ids.length)return
+    const at=i=>m.points[ids[i%ids.length]]
+    const anchors=[]
+    for(let i=0;i<ids.length;i++){
+      const h=at(i)
+      if(!h)continue
+      const k=p.findIndex(q=>dist(q,h.p)<E)
+      if(k>=0)anchors.push([i,k])
+    }
+    if(anchors.length<3)return
+    const changed=new Set()
+    for(let a=0;a<anchors.length;a++){
+      const [lo,start]=anchors[a],[last,stop]=next(anchors,a)
+      const hi=last>lo?last:last+ids.length
+      if(hi===lo+1||(start+1)%p.length===stop)continue
+      const path=[p[start]],offset=[0]
+      for(let i=start;i!==stop;){
+        const j=(i+1)%p.length
+        offset.push(offset.at(-1)+dist(p[i],p[j]))
+        path.push(p[j]);i=j
+      }
+      const length=offset.at(-1),chord=dist(path[0],path.at(-1))
+      if(chord<E)continue
+      const original=Array.from({length:hi-lo+1},(_,k)=>at(lo+k)?.p)
+      for(let i=lo+1;i<hi;i++){
+        const h=at(i)
+        if(!h)continue
+        const t=dist(h.p,path[0])/chord,goal=t*length
+        const step=Math.min(dist(h.p,original[i-lo-1]??path[0]),dist(h.p,original[i-lo+1]??path.at(-1)))
+        let closest=Infinity,second=Infinity,corner=-1
+        for(let j=1;j<path.length-1;j++){
+          const delta=Math.abs(offset[j]-goal)
+          const turn=Math.abs(180-mod(angle(path[j],path[j-1])-angle(path[j],path[j+1])))
+          if(turn<18)continue
+          if(delta<closest){second=closest;closest=delta;corner=j}
+          else second=Math.min(second,delta)
+        }
+        // Between the two equally close corners of a short recess, keep
+        // the station on the intervening edge instead of picking a side.
+        if(closest>step*.36||second-closest<step*.06)corner=-1
+        const right=offset.findIndex(x=>x>=goal)
+        if(right<1)continue
+        const prev=corner>=0?corner-1:right-1,after=corner>=0?corner+1:right
+        const q=corner>=0?path[corner]:lerp(path[prev],path[after],(goal-offset[prev])/(offset[after]-offset[prev]))
+        if(dist(q,h.p)<E)continue
+        h.p=q
+        h.start=mod(angle(q,path[after]))
+        h.arc=corner>=0?mod(angle(q,path[prev])-h.start):180
+        h.role=h.arc>185?'Выемка':h.arc<175?'Угол':'Край'
+        if(corner>=0)h.bend=true
+        changed.add(h)
+      }
+    }
+    if(!changed.size)return
+    for(let i=0;i<ids.length;i++){
+      const h=at(i),prev=at(i+ids.length-1),after=at(i+1)
+      if(!h||!prev||!after||h.bend||(!changed.has(h)&&!changed.has(prev)&&!changed.has(after)))continue
+      h.start=mod(angle(h.p,after.p))
+      h.arc=mod(angle(h.p,prev.p)-h.start)
+      h.role=h.arc>185?'Выемка':h.arc<175?'Угол':'Край'
+    }
+  }
+  function irregular(poly,holes,target,original=poly){
     const m=nodes()
     // A cutout that extends beyond this lawn is not a closed island.
     // Only place a separate perimeter on a wholly internal ring. Keep
@@ -118,6 +192,7 @@ const Irrigation=(()=>{
           indices.push(idx)
         }
       }
+      if(verts!==ring||original!==poly)followEdge(m,indices,ring===poly?original:ring)
       indices.forEach((id,i)=>{
         connect(m,id,next(indices,i))
         if(id>=0)m.points[id].along=[indices[(i+indices.length-1)%indices.length],next(indices,i)]
@@ -165,6 +240,9 @@ const Irrigation=(()=>{
     presets.set(key,list)
     return list
   }
+  // Accept up to 5° of tracing error at a re-entrant corner. This is
+  // a layout tolerance. The actual MP sector is still limited to 270°.
+  const bendLimit=275
   function fit(pos,need,series,blocked,softLimit,aim=need){
     const rotor=series==='Rotor'
     let arc=pos.arc
@@ -173,8 +251,10 @@ const Irrigation=(()=>{
     if(series==='corner')series='MP'
     else if(rotor)arc=Math.max(40,arc)
     else if(arc<90&&(arc>=87||arc>=82&&aim>4.3||arc<45||series==='MP800'))arc=90
-    else if(arc>270&&arc<360)arc=360
-    const shift=arc-pos.arc,center=mod(pos.start-shift/2)
+    else if(arc>270&&arc<360)arc=arc<=bendLimit+E?270:360
+    // Keep one ray on the boundary when reducing the arc. Do not
+    // count a neighbour outside the fitted sector as reached.
+    const shift=arc-pos.arc,center=mod(pos.start-Math.max(0,shift)/2)
     let best=null,bestScore=Infinity
     for(const item of choices(arc,series)){
       if(item.name==='MP-CORNER'&&arc>=90)continue
@@ -186,7 +266,7 @@ const Irrigation=(()=>{
         const allowed=()=>!blocked.some(p=>intersects(h,p))
         if(!allowed()){
           let rr=0,ss=center
-          for(const s of shift>0?[center,pos.start,mod(pos.start-shift)]:[center]){
+          for(const s of Math.abs(shift)>E?new Set([center,pos.start,mod(pos.start-shift),mod(pos.start-shift/2)]):[center]){
             h.start=s;h.r=r
             if(allowed()){rr=r;ss=s;break}
             h.r=item.min
@@ -228,7 +308,7 @@ const Irrigation=(()=>{
       const pos=m.points[i],need=needs[i]
       if(need<E){bad++;continue}
       const aim=Math.min(need,limits?.[i]??Infinity)
-      const useRotor=series==='adaptive'&&(aim>9.1+E||pos.arc<87&&aim>4.3+E||pos.arc>270&&pos.arc<360&&aim>=4)
+      const useRotor=series==='adaptive'&&(aim>9.1+E||pos.arc<87&&aim>4.3+E||pos.arc>bendLimit+E&&pos.arc<360&&aim>=4)
       const family=useRotor?'Rotor':series==='adaptive'?'auto':series
       let best=fit(pos,need,family,blocked,softLimit,aim)
       if(!best&&blocked.length&&pos.arc>=87&&pos.arc<90&&family!=='Rotor'&&family!=='MP800'){
@@ -331,6 +411,7 @@ const Irrigation=(()=>{
           const ring=Array.from({length:nx+1},(_,i)=>i)
           ring.push(...ring.map(i=>2*nx+1-i))
           ring.forEach((id,i)=>m.points[id].along=[ring[(i+ring.length-1)%ring.length],next(ring,i)])
+          followEdge(m,ring,original)
           snapToLawn(m,original)
           if(!inLawn(m,original,[]))continue
         }
@@ -392,7 +473,16 @@ const Irrigation=(()=>{
         m.broken.push([i,j])
         if(!g.incoming.includes(i)&&!h.incoming.includes(j))neither++
         const d=dist(h.p,g.p)
-        const shortfall=(u,v)=>u.box||!sector({...u,r:d},v.p)?1:Math.max(0,1-u.r/Math.max(E,d))
+        // Score an angular miss by the physical distance to the nearest
+        // ray or arc. The incoming and broken lists above stay exact.
+        const shortfall=(u,v)=>{
+          if(u.box)return 1
+          const bearing=mod(angle(u.p,v.p)-u.start)
+          const miss=bearing<=u.arc?0:Math.min(bearing-u.arc,360-bearing)
+          const x=Math.cos(miss*rad)
+          if(x<=0)return 1
+          return Math.hypot(Math.sin(miss*rad),Math.max(0,x-u.r/Math.max(E,d)))
+        }
         const gap=Math.max(g.incoming.includes(i)?0:shortfall(h,g),h.incoming.includes(j)?0:shortfall(g,h))
         deficit+=gap;gapPenalty+=gap*gap
         if(gap>.05+E)largeGaps++
@@ -500,7 +590,7 @@ const Irrigation=(()=>{
     if(!moved)return
     // Recompute both bearings if the outline moved a perimeter position.
     for(const pos of m.points){
-      if(!pos.along||pos.along.some(i=>i<0))continue
+      if(pos.bend||!pos.along||pos.along.some(i=>i<0))continue
       const [prev,after]=pos.along.map(i=>m.points[i].p)
       pos.start=angle(pos.p,after)
       const arc=mod(angle(pos.p,prev)-pos.start)
@@ -792,7 +882,7 @@ const Irrigation=(()=>{
         if(limbPair){
           const {rest,head}=limbPair
           for(let ring of [rest,simplify(rest,.6),simplify(rest,1.1),simplify(rest,1.6)]){
-            const sub=irregular(ring,[],target)
+            const sub=irregular(ring,[],target,rest)
             if(inLawn(sub,p,voids)){
               for(let family of ['MP','MP800']){
                 consider(join(head,nozzles(sub,family,blocked,target)))
@@ -805,7 +895,7 @@ const Irrigation=(()=>{
           let simple=simplify(p,Math.min(target*.32,1.75))
           if(simple.length<p.length){
             const right=simple.length===4&&simple.every((q,i)=>mod(angle(q,simple[(i+3)%4])-angle(q,next(simple,i)))<165)
-            const reduced=right?quad(simple,target):irregular(simple,[],target)
+            const reduced=right?quad(simple,target,null,null,p):irregular(simple,[],target,p)
             snapToLawn(reduced,p)
             if(inLawn(reduced,p,voids)){
               reduced.style='Периметр с короткими уступами'
@@ -840,7 +930,7 @@ const Irrigation=(()=>{
         const count=m.bankSize||0
         const bank={heads:m.heads.slice(0,count),links:m.links.filter(([i])=>i<count)}
         const usable=m.heads.slice(count)
-        const base={points:usable.map(h=>({p:h.p,role:h.role,start:h.originalStart??h.start,arc:h.originalArc??h.arc})),bad:m.bad,links:m.links.filter(([i])=>i>=count).map(e=>e.map(i=>i-count)),style:m.style}
+        const base={points:usable.map(h=>({p:h.p,role:h.role,bend:h.bend,start:h.originalStart??h.start,arc:h.originalArc??h.arc})),bad:m.bad,links:m.links.filter(([i])=>i>=count).map(e=>e.map(i=>i-count)),style:m.style}
         const adapt=limits=>{
           let result=nozzles(base,'adaptive',blocked,14.3,limits)
           if(count)result=join(bank,result)
@@ -870,6 +960,46 @@ const Irrigation=(()=>{
         if(layouts.size>=10)break
       }
     }
+    // Trim individual sectors after restoring a bend. Keep long throws
+    // from the bend to the next corner, and never remove the last incoming
+    // stream at another head. Every trial goes through the catalogue and
+    // exclusion checks. Compare the actual union, including overlapping spill.
+    if(!convex){
+      const trials=variants.filter(v=>v.m.heads.length<=28&&!v.m.bad&&!v.m.flags.length&&
+        v.pre.coverage>=95&&v.off>.05*v.pre.area&&!v.m.heads.some(h=>h.box)&&
+        v.m.heads.some(h=>h.bend||h.originalArc>270&&h.originalArc<=bendLimit))
+        .sort((a,b)=>a.cost-b.cost)
+      const layouts=new Set()
+      for(const {m,cost} of trials){
+        const key=m.heads.map(h=>h.p.map(v=>v.toFixed(2)).join(',')).join('/')
+        if(layouts.has(key))continue
+        layouts.add(key)
+        let current=m,value=cost
+        for(let i=0;i<m.heads.length;i++){
+          const h=m.heads[i]
+          if(h.bend)continue
+          const depth=sectorDepth(h,p)
+          const options=[depth(.015),depth(.055),...h.neighbours.map(j=>dist(h.p,m.heads[j].p))]
+          const tried=new Set()
+          for(const aim of options){
+            if(aim>=h.r-.001)continue
+            const pos={p:h.p,role:h.role,start:h.originalStart??h.start,arc:h.originalArc??h.arc}
+            const g=fit(pos,h.need,h.series==='Rotor'?'Rotor':'auto',blocked,14.3,aim)
+            if(!g||g.r>=h.r-E||g.arc!==h.arc||tried.has(g.r))continue
+            tried.add(g.r)
+            g.originalArc=pos.arc;g.originalStart=pos.start
+            const trial={...m,heads:current.heads.map((v,j)=>j===i?g:{...v})}
+            Object.assign(trial,auditLinks(trial))
+            if(trial.missing>m.missing||trial.near>m.near||trial.neither>m.neither)continue
+            const report=sample(p,voids,trial.heads,false)
+            const score=rating(trial,report)
+            if(report.coverage>=95&&score<value-E){value=score;current=trial}
+          }
+        }
+        if(current!==m)consider(current)
+        if(layouts.size>=2)break
+      }
+    }
     // Final decisions near the tolerance boundary use the same fine grid
     // as the displayed figures. Keep a separate low-spill shortlist.
     if(variants.length){
@@ -887,7 +1017,10 @@ const Irrigation=(()=>{
       shortlist.forEach(refine)
       // Prefer a compliant layout without accepting unlimited extra heads
       // to gain the last percentage point on a difficult boundary.
-      const merit=v=>v.final-(v.pass?Math.max(9,v.final*.30):0)
+      // Fewer than two neighbours at an edge or three inside still
+      // incurs a penalty. Allow partial credit for meeting the area goal.
+      const merit=v=>v.final-(v.pass?Math.max(9,v.final*.30):
+        within(v.fine)&&!v.m.bad&&!v.m.flags.length&&!v.m.missing&&v.fine.peak<10?5:0)
       const ranked=[...shortlist].sort((u,v)=>merit(u)-merit(v)||u.final-v.final)
       const first=ranked[0]
       best=first.m
