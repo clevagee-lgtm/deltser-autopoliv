@@ -53,6 +53,9 @@ th,td{padding:10px;border-bottom:1px solid var(--line)}th{background:#f1f6f4;fon
 dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min(92vw,650px);padding:26px}dialog form{float:right}dialog p,dialog li{margin:12px 0}dialog::backdrop{background:#10232177}dialog a{color:var(--green)}
 #toast{position:fixed;z-index:50;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 19px;border-radius:12px;box-shadow:0 4px 20px #0002;width:max-content;max-width:90vw}
 #printNote{display:none}
+.release{font-size:.79rem;font-variant-numeric:tabular-nums;letter-spacing:.01em;color:var(--muted)}
+@media(max-width:450px){.release{font-size:.72rem}}
+@media(max-width:355px){.release{display:none}}
 .examples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:6px;margin-top:9px}
 .examples button{background:#e5f1eb;color:#075941;padding:9px 4px;font-size:.88rem;line-height:1.22;min-height:43px}
 .examples button:hover:not(:disabled){background:#cee8da}.pitch .examples+.privacy{margin-top:13px}
@@ -78,7 +81,7 @@ dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min
 <body>
 <header><div class="bar">
   <button class="brand" id="home" aria-label="Deltser, на главную"><svg viewBox="0 0 40 40" width="35" height="35" aria-hidden="true"><path fill="#006c56" d="M19 1C16 8 5 17 5 25a15 15 0 0 0 30 0C35 16 24 8 19 1"/><path fill="white" d="M11 24q2 10 9 9Q19 24 11 24M30 16Q17 19 20 30Q30 27 30 16"/></svg>Deltser</button>
-  <span class="division"></span><span class="subbrand">Автополив</span>
+  <span class="division"></span><span class="subbrand">Автополив</span><span class="release" id="version" title="Версия расчёта">2.5.0</span>
   <div class="end"></div><button class="text" id="help" data-i="help">Как работает расчёт</button>
   <button class="outline" id="restore" data-i="folder">Открыть проект</button>
   <button class="outline" id="save" hidden data-i="save">Сохранить</button>
@@ -99,6 +102,8 @@ dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min
       <button id="mixedDemo" aria-label="Пример с разными соплами">Разные сопла</button>
       <button id="taperDemo" aria-label="Пример сужающегося газона">Трапеция</button>
       <button id="smallDemo" aria-label="Пример с MP и статическими соплами">MP и статика</button>
+      <button id="ovalDemo" aria-label="Пример с двумя овальными газонами">Два овала</button>
+      <button id="circleDemo" aria-label="Пример круглого газона">Круг</button>
       <button id="rotorDemo" aria-label="Пример газона 20 на 20 метров с роторами">Роторы 20 × 20 м</button>
     </div>
     <p class="privacy" data-i="lock">План обрабатывается в вашем браузере</p>
@@ -165,6 +170,7 @@ dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min
 <dialog id="info">
   <form method="dialog"><button class="icon" aria-label="Закрыть" data-i="close"></button></form>
   <h2>Как работает расчёт</h2>
+  <p class="fine">Версия 2.5.0</p>
   <ol><li><b>Загрузите вид сверху.</b> Подойдёт чертёж, скан или ровное фото плана. Снимок с уровня земли искажает расстояния. В PDF используется первая страница.</li>
   <li><b>Задайте масштаб.</b> Отметьте два конца известного отрезка, например длинной стороны забора. Укажите длину в метрах.</li>
   <li><b>Обведите газон.</b> Идите по краю в одном направлении. Нажмите на первую точку или «Замкнуть контур». Для второго газона выберите «Газон» ещё раз. Для исправления выберите контур и перетащите вершину.</li>
@@ -172,18 +178,21 @@ dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min
   <h3>Что означают показатели</h3>
   <p>На одном газоне можно сочетать разные сопла. Для широкой части подбираем дальность между углами, для узкой проверяем короткие радиусы и полосовые модели. Сравниваем варианты по числу позиций, покрытию и выходу воды за границу. Нажмите на модель, чтобы выделить её на плане, или на номер, чтобы проверить соседей и радиус.</p>
   <p>Если ширина перемычки меньше ширины полосы полива, вода может выйти за контур. Отметьте поверхности, которые должны остаться сухими. Сопла с разной интенсивностью осадков или разным давлением распределяются по отдельным очередям.</p>
-  <p>Ориентиры для каждого газона — покрытие от 95% и полив за границей до 5% от площади газона. Их проверяем раздельно. Оранжевым показана вода за границей, красными точками отмечены сухие места. При выборе номера пунктир показывает соседей. Синим отмечен взаимный долив, оранжевым — неполный.</p>
+  <p>Проверяем два показателя отдельно. Покрытие каждого газона должно быть не ниже 95%. Допустимая площадь полива за краем для распознанного овала составляет до 12% площади газона, для круга и остальных форм — до 5%. Запрет на полив действует при любой форме. Оранжевым показана вода за границей, красными точками отмечены сухие места. При выборе номера пунктир показывает соседей. Синим отмечен взаимный долив, оранжевым — неполный.</p>
   <p>Перекрытие показывает долю газона под двумя и более секторами. Один, два или три дождевателя над одной точкой допустимы. При восьми и более появится предупреждение. Фактическое количество осадков зависит от распределения воды, давления и времени работы.</p>
   <p>Выход за контур оценивается отдельно для каждого газона, включая разрешённые дорожки. Показатели площадей приблизительны. Для отдельных контуров возможен повторный учёт общей области полива.</p>
   <p>При выборе «Меньше полива за контуром» сравниваем варианты. Разрешаем до 35% дополнительных позиций с округлением вверх. При этом проверяем площадь сухих мест и число проблемных связей.</p>
   <p>На заметных изломах ставим дождеватель на границу и направляем сектор вдоль её сторон. Для выемки от 270° до 275° проверяем сопло с регулировкой 210–270°. Оставшийся угол учитываем при проверке покрытия. По номеру дождевателя можно посмотреть, до каких позиций он достаёт и какие поливают его самого.</p>
+  <h3>Круг и овал</h3>
+  <p>Обведите плавную границу по всей длине. Обычно достаточно 12–24 точек. На круге проверяем вариант с центральным дождевателем, на овале — с рядом вдоль длинной оси. Углы секторов выбираем по дуге газона. Воду за краем и сухие места считаем по вашей обводке.</p>
+  <p>Для схемы с внутренними круговыми дождевателями проверяем, что вода от них доходит до каждой крайней позиции. Для каждой пары отдельно проверяем долив в обе стороны. Цифра 90 в названии модели обозначает начало диапазона. Фактический угол показан в карточке и ведомости. Места, где нельзя копать или ставить дождеватели, обсудите с инженером.</p>
   <h3>Какие сопла подбираем</h3>
   <p>На обычном газоне сначала проверяем MP Rotator при 2,8–3,0 бар. На коротком торце с расстоянием 2,5–3 м между углами предпочитаем MP1000. Расстояние между позициями и реальный радиус могут различаться. Для торцов уже 2 м проверяем правую и левую полосовые модели. В промежутке от 2 до 2,5 м сравниваем оба варианта.</p>
   <p>Если маленький газон целиком слишком узок для MP, проверяем статические сопла 4A–12A и статические полосовые при 2,0 бар. Они включаются отдельно от MP. Тип полосового сопла указан в ведомости. Размер уменьшенной полосы оценочный, проверьте его на участке.</p>
   <p>Для больших широких газонов проверяем роторы PGP-ADJ, PGP Ultra и PGJ с красными, синими или серыми соплами при 3,0 бар. На узких участках сохраняем приоритет MP даже при большой длине.</p>
   <p>Подача воды нужна только для предварительного разделения на очереди. Она не меняет расстановку. Ветер, уклон, трубопроводы, насос и давление при одновременной работе требуют отдельного расчёта.</p>
   <p><a href="https://www.hunterirrigation.com/sites/default/files/design_guide_Residential_System_LIT-226-RU.pdf#page=8" target="_blank" rel="noopener noreferrer">Руководство Hunter</a> · <a href="https://www.hunterirrigation.com/en-metric/irrigation-product/mp-rotator/standard-mp-rotator-nozzle" target="_blank" rel="noopener noreferrer">MP Rotator</a> · <a href="https://www.hunterirrigation.com/sites/default/files/2026-03/00-RC-001-CA-Vol41-HunterCatalog-RU.pdf#page=19" target="_blank" rel="noopener noreferrer">Каталог Hunter</a></p>
-  <p>Сохраните проект в файл, чтобы вернуться к нему. Файл содержит ваш план. После закрытия вкладки несохранённые изменения теряются.</p>
+  <p>Сохраните проект в файл, чтобы вернуться к нему. Файл содержит ваш план. При открытии расстановка пересчитывается по текущим правилам. После закрытия вкладки несохранённые изменения теряются.</p>
 </dialog>
 <script>const moduleUrl=key=>new URL('./'+key+'.mjs',location.href).href;
 let renderer
@@ -490,10 +499,152 @@ const LawnParts=(()=>{
 if(typeof module!=='undefined')module.exports=LawnParts
 
 ;
+// Geometry for hand-traced circles and ovals. Distances are in metres.
+const RoundLawn=(()=>{
+  const G=typeof require==='function'?require('./geometry.js'):Geo
+  const {E,rad,add,sub,mul,rot,next,dist,angle,mod,area,strict,contains,lerp}=G
+  const dot=([a,b],[c,d])=>a*c+b*d
+  const cross=([a,b],[c,d])=>a*d-b*c
+
+  // Integrate moments over the polygon. Extra clicks on one arc must not
+  // shift the centre towards that arc. Input has positive signed area.
+  function measure(p){
+    if(p.length<8)return null
+    const size=area(p)
+    let x=0,y=0,xx=0,yy=0,xy=0
+    for(let i=0;i<p.length;i++){
+      const [a,b]=p[i],[u,v]=next(p,i),w=a*v-b*u
+      x+=(a+u)*w;y+=(b+v)*w
+      xx+=(a*a+a*u+u*u)*w;yy+=(b*b+b*v+v*v)*w
+      xy+=(2*a*b+a*v+u*b+2*u*v)*w
+    }
+    x/=6*size;y/=6*size
+    const origin=[x,y]
+    if(!strict(origin,p))return null
+    xx=xx/(12*size)-x*x;yy=yy/(12*size)-y*y;xy=xy/(24*size)-x*y
+    const delta=Math.hypot(xx-yy,2*xy),theta=delta<size*1e-7?0:Math.atan2(2*xy,xx-yy)/2
+    const a=Math.sqrt(2*(xx+yy+delta)),b=Math.sqrt(2*(xx+yy-delta))
+    if(!(b>=.9&&a<=19&&a/b<=2.25))return null
+    const unit=p.map(q=>{const [u,v]=rot(sub(q,origin),-theta);return [u/a,v/b]})
+    let error=0
+    for(let i=0;i<unit.length;i++){
+      const q=unit[i],s=next(unit,i)
+      const turn=Math.atan2(cross(q,s),dot(q,s))
+      // Reject notches, large chords and rectangular lawns with rounded corners.
+      if(turn<=0||turn>1.18||Math.abs(Math.hypot(...q)-1)>.135)return null
+      error+=turn*(Math.hypot(...q)-1)**2
+    }
+    if(error>2*Math.PI*.075**2)return null
+    // Intersect the requested bearing with the original boundary. Never
+    // replace the user's polygon with an ellipse for area or spill checks.
+    function rim(t){
+      const ray=[Math.cos(t*rad),Math.sin(t*rad)]
+      for(let i=0;i<unit.length;i++){
+        const d=cross(ray,unit[i]),e=cross(ray,next(unit,i))
+        if(d<=E&&e>=-E&&e-d>E)return lerp(p[i],next(p,i),Math.max(0,Math.min(1,-d/(e-d))))
+      }
+    }
+    return {origin,a,b,theta,rim,oval:a/b>=1.16}
+  }
+  // Endpoints of the edge sector follow the two chords at the working
+  // radius. A tangent half-circle would overshoot a curved border.
+  function sectorAt(p,q,origin,r,pad){
+    const inside=angle(q,origin),angles=[]
+    for(let i=0;i<p.length;i++){
+      const v=sub(next(p,i),p[i]),w=sub(p[i],q)
+      const A=dot(v,v),B=dot(w,v),D=B*B-A*(dot(w,w)-r*r)
+      if(D<0)continue
+      const root=Math.sqrt(D)
+      for(const t of [(-B-root)/A,(-B+root)/A]){
+        if(t<-E||t>1+E)continue
+        const bearing=angle(q,add(p[i],mul(v,t)))
+        angles.push(mod(bearing-inside+180)-180)
+      }
+    }
+    if(angles.length<2)return null
+    const lo=Math.min(...angles)-pad,hi=Math.max(...angles)+pad
+    if(lo>0||hi<0||hi-lo<85||hi-lo>205)return null
+    const arc=Math.max(90,Math.ceil(hi-lo-1e-6))
+    return {p:q,arc,start:mod(inside+(lo+hi-arc)/2),role:'Край',round:true}
+  }
+  // A ring and a spine of 360° heads. Assign both perimeter neighbours
+  // and the nearest internal head, even when the reach is only one-way.
+  function layouts(p,shape,blocked,fit,consider){
+    const {origin,a,b,theta,rim,oval}=shape
+    const family=b<2.65?'Static':'MP'
+    function trial(count,arm,phase,reach,pad){
+      const t=count===3?[phase,90,180-phase,180+phase,270,360-phase]:
+        count===2?[-phase,90-phase,180-phase,270-phase]:Array.from({length:6},(_,i)=>phase+i*60)
+      const outer=t.map(rim)
+      if(outer.some(q=>!q||!contains(q,p)))return
+      const inner=Array.from({length:count},(_,i)=>add(origin,rot([(i-(count-1)/2)*arm*a,0],theta)))
+      if(inner.some(q=>!strict(q,p)))return
+      const n=outer.length,pts=outer.concat(inner),links=[]
+      const reachTo=pts.map(()=>0),edgeTo=outer.map(()=>0)
+      function link(i,j){
+        const step=dist(pts[i],pts[j])
+        links.push([i,j])
+        reachTo[i]=Math.max(reachTo[i],step);reachTo[j]=Math.max(reachTo[j],step)
+        return step
+      }
+      for(let i=0;i<n;i++){
+        link(i,(i+1)%n)
+        const ds=inner.map(q=>dist(q,outer[i])),min=Math.min(...ds)
+        for(let j=0;j<count;j++)if(ds[j]<=min*1.1)link(i,n+j)
+        edgeTo[i]=min
+      }
+      for(let i=1;i<count;i++)link(n+i-1,n+i)
+      const heads=[]
+      for(let i=0;i<n;i++){
+        // A short end sector can be fed from the adjacent full circle.
+        // Try full and reduced throws, with separate settings at the ends.
+        const end=count===3&&i%3!==1
+        const ratio=end&&reach<1?reach+.03:reach
+        // On a small oval the long side sprays along the major axis,
+        // the two tips only need to meet the adjacent full circle.
+        const aim=count===1?reachTo[i]*reach:count===2?
+          (i%2===0?Math.max(edgeTo[i],b):a*reach):Math.max(edgeTo[i],end?0:b)*ratio
+        const pos={p:outer[i],role:'Край',start:0,arc:150}
+        let h=fit(pos,reachTo[i],family,[],10.7,aim)
+        if(!h)return
+        const arc=sectorAt(p,outer[i],origin,h.r,pad)
+        if(!arc)return
+        h=fit(arc,reachTo[i],family,blocked,10.7,aim)
+        if(!h||Math.abs(h.r-aim)>.22*aim)return
+        heads.push(h)
+      }
+      for(let i=0;i<count;i++){
+        const pos={p:inner[i],arc:360,start:0,role:'Внутри',round:true}
+        const aim=reachTo[n+i]*(count===3?1.02:1)
+        const h=fit(pos,aim,family,blocked,10.7,aim)
+        if(!h||Math.abs(h.r-aim)>.2*aim)return
+        heads.push(h)
+      }
+      consider({heads,links,flags:[],bad:0,round:true,style:count===1?'Круг с центральным дождевателем':'Овал с осевым рядом'})
+    }
+    if(!oval){
+      for(const t of [0,15,30,45])for(const r of [1,.96])for(const pad of [0,2])trial(1,0,t,r,pad)
+    }else if(b>=4.1){
+      for(const arm of [.48,.5,.46])for(const phi of [30,26,34])
+        for(const reach of [.86,.92,1])for(const pad of [2,6,9])trial(3,arm,phi,reach,pad)
+    }else{
+      // Turn the four boundary positions slightly on the actual oval.
+      // The nearest central head can then reach each without extending
+      // both full circles beyond the permitted area.
+      for(const arm of [.54,.56,.58,.6,.62,.64])for(const phase of [0,8,12,16,20,-12,-16,-20])
+        for(const pad of [0,4,7])trial(2,arm,phase,1,pad)
+    }
+  }
+  return {measure,layouts}
+})()
+if(typeof module!=='undefined')module.exports=RoundLawn
+
+;
 const Irrigation=(()=>{
   const G=typeof require==='function'?require('./geometry.js'):Geo
   const C=typeof require==='function'?require('./catalog.js'):Catalog
   const Parts=typeof require==='function'?require('./parts.js'):LawnParts
+  const Round=typeof require==='function'?require('./round.js'):RoundLawn
   const {E,rad,mod,dist,lerp,area,bounds,inside,strict,contains,boundary,angle,next,sector,intersects,rot,add,sub,mul}=G
   const ceil=x=>Math.ceil(x-1e-7)
   const cap=320
@@ -1366,7 +1517,7 @@ const Irrigation=(()=>{
   // Inside coverage is capped at 100%. Dry and outside areas have
   // independent budgets, so wetting a path can never compensate a hole.
   function within(s){
-    return s.area>0&&s.coverage>=95-E&&s.dry<=s.area*.05+E&&s.spill<=s.area*.05+E
+    return s.area>0&&s.coverage>=95-E&&s.dry<=s.area*.05+E&&s.spill<=s.area*(s.spillLimit??5)/100+E
   }
   function rating(m,s){
     const area=Math.max(s.area,.01),n=m.heads.length
@@ -1498,6 +1649,42 @@ const Irrigation=(()=>{
     }
     return shortest
   }
+  // A curved layout qualifies on its own merits. Never trade an uncovered
+  // nozzle or a wet exclusion for a better match to the fitted ellipse.
+  function roundLayout(p,shape,blocked,lessSpill,spillLimit){
+    const pool=[]
+    function cost(m,s){
+      const spill=100*s.spill/s.area
+      const flow=m.heads.reduce((v,h)=>v+h.flow,0)
+      const regimes=new Set(m.heads.map(h=>h.bar)).size
+      return 2*(100-s.coverage)+.45*spill+.3*Math.max(0,94-s.overlap)+.24*Math.max(0,spill-5)+
+        .1*flow+.8*(regimes-1)+.08*m.broken.length+.08*m.deficit
+    }
+    Round.layouts(p,shape,blocked,fit,m=>{
+      Object.assign(m,auditLinks(m))
+      if(m.near||m.bad||m.missing||m.unpaired)return
+      // Exact head-to-head reach from the axial heads. The extra spill
+      // allowance on an oval never relaxes the distance or angle checks.
+      if(m.heads.some(h=>!h.incoming.length||h.arc<360&&!h.incoming.some(i=>m.heads[i].arc===360)))return
+      if(m.heads.some(h=>h.arc===360&&h.neighbours.some(j=>!sector(h,m.heads[j].p))))return
+      const s=sample(p,[],m.heads,false)
+      if(s.coverage<94||s.spill>(spillLimit+1.5)*s.area/100||s.peak>=8)return
+      pool.push({m,score:cost(m,s)})
+    })
+    const best=[]
+    for(const {m} of pool.sort((u,v)=>u.score-v.score).slice(0,12)){
+      const s=sample(p,[],m.heads,true)
+      s.spillLimit=spillLimit
+      if(within(s)&&s.peak<8)best.push({m,s,score:cost(m,s)})
+    }
+    if(!best.length)return null
+    const first=best.sort((u,v)=>u.score-v.score)[0]
+    if(!lessSpill)return first.m
+    return best.filter(({s,m})=>s.dry<=first.s.dry+E&&s.spill<=first.s.spill+E&&
+      m.broken.length<=first.m.broken.length&&m.neither<=first.m.neither&&
+      m.largeGaps<=first.m.largeGaps&&m.deficit<=first.m.deficit+E)
+      .sort((u,v)=>u.s.spill-v.s.spill)[0].m
+  }
   function design(poly,exclusions=[],opt={}){
     for(const p of [poly,...exclusions.map(s=>s.poly)]){
       const error=G.validate(p)
@@ -1513,6 +1700,8 @@ const Irrigation=(()=>{
     const [l,t,r,b]=bounds(p)
     const convex=!voids.length&&p.length===4&&p.every((q,i)=>mod(angle(q,p[(i+3)%4])-angle(q,next(p,i)))<175)
     const axes=[p,...voids].every(r=>r.every((q,i)=>Math.min(Math.abs(q[0]-next(r,i)[0]),Math.abs(q[1]-next(r,i)[1]))<1e-5))
+    const shape=!voids.length&&!axes&&p.length>=8?Round.measure(p):null
+    const spillLimit=shape?.oval?12:5
     const ends=shortEnds(p)
     let best=null,bestScore=Infinity
     const tested=new Set(),variants=[]
@@ -1523,6 +1712,7 @@ const Irrigation=(()=>{
       tested.add(key)
       Object.assign(m,auditLinks(m))
       const s=sample(p,voids,m.heads,false)
+      s.spillLimit=spillLimit
       const cost=rating(m,s)
       variants.push({m,cost,off:s.spill,dry:s.dry,pre:s})
       if(cost<bestScore){best=m;bestScore=cost}
@@ -1531,6 +1721,10 @@ const Irrigation=(()=>{
     if(band)consider(band)
     const extent=Math.max(r-l,b-t)
     if(extent>400||Math.abs(area(p))>18000)throw Error('Проверьте масштаб. Разделите крупный газон на части до 400 м и 1,8 га.')
+    if(shape){
+      const rounded=roundLayout(p,shape,blocked,opt.lessSpill,spillLimit)
+      if(rounded)return finish(rounded,p,voids,blocked,convex,a,toWorld,spillLimit)
+    }
     const width=minWidth(p)
     const broad=width>=18.2-E&&area(p)>=320
     const wide=broad||width>11+E&&extent>=18&&area(p)>=extent*11
@@ -1775,6 +1969,7 @@ const Irrigation=(()=>{
       function refine(v){
         if(v.fine)return
         v.fine=sample(p,voids,v.m.heads,true)
+        v.fine.spillLimit=spillLimit
         v.final=rating(v.m,v.fine)
         v.pass=within(v.fine)&&!v.m.bad&&!v.m.flags.length&&!v.m.unpaired&&!v.m.missing&&v.fine.peak<10
       }
@@ -1818,6 +2013,9 @@ const Irrigation=(()=>{
       }
     }
     if(!best)best={heads:[],links:[],broken:[],near:0,unpaired:0,missing:0,bad:1,flags:[],style:'Без расстановки'}
+    return finish(best,p,voids,blocked,convex,a,toWorld,spillLimit)
+  }
+  function finish(best,p,voids,blocked,convex,a,toWorld,spillLimit){
     const report=sample(p,voids,best.heads,true)
     const warnings=new Set(best.flags)
     if(best.heads.some(h=>h.arc===270&&h.originalArc>bendLimit+E))warnings.add('Угол выемки больше 275°. Проверьте непокрытый сектор у границы.')
@@ -1829,11 +2027,13 @@ const Irrigation=(()=>{
     if(best.largeGaps)warnings.add('Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+best.largeGaps+'.')
     if(best.near)warnings.add('Проверьте слишком близкие пары — '+best.near+'.')
     if(best.unpaired)warnings.add('Недостаточно соседей у '+best.unpaired+' позиций.')
+    report.spillLimit=spillLimit
     report.within=within(report)
     if(report.area&&report.coverage<95-E)warnings.add('Без полива осталось больше 5% площади газона.')
-    if(report.spill>report.area*.05+E&&report.area>.05)warnings.add('За границей поливается больше 5% площади газона. Проверьте контур и защищённые места.')
+    if(report.spill>report.area*spillLimit/100+E&&report.area>.05)warnings.add('За границей поливается больше '+spillLimit+'% площади газона. Проверьте контур и защищённые места.')
     if(report.hot>0)warnings.add('На части газона перекрываются 8 и более секторов. Проверьте расстояния.')
-    if(!convex&&best.style!=='Сетка по контуру')warnings.add('Сложный контур. Проверьте поперечный шаг и сектор каждого угла.')
+    if(best.round&&report.dry>0&&!best.largeGaps)warnings.add('На закруглении остались сухие участки. Проверьте красные точки вдоль границы.')
+    if(!convex&&!best.round&&best.style!=='Сетка по контуру')warnings.add('Сложный контур. Проверьте поперечный шаг и сектор каждого угла.')
     if(report.area<.05)warnings.add('Газон исключён полностью или слишком мал.')
     if(best.heads.some(h=>blocked.some(v=>intersects(h,v))))throw Error('Есть пересечение с защищённой областью.')
     const world=h=>({...h,p:toWorld(h.p),start:mod(h.start+a),box:h.box?.map(toWorld),
@@ -2084,7 +2284,11 @@ async function openFile(f,project=false){
     if(project){
       const data=JSON.parse(await f.text())
       if(data.version!==2||!/^data:image\/(png|jpeg|webp);base64,/.test(data.image)||typeof data.name!=='string')throw Error('Выберите проект Deltser версии 2 в формате JSON.')
-      url=data.image;title=data.name;meta=data.plan
+      url=data.image;title=data.name
+      // Only restore geometry and settings. The current catalogue always
+      // determines the sprinklers, including on old or edited project files.
+      const {shapes,scale,paths,flow,lessSpill}=data.plan||{}
+      meta={shapes:Array.isArray(shapes)?shapes.map(s=>({type:s?.type,points:s?.points})):null,scale,paths,flow,lessSpill}
       if(!meta||typeof meta.flow!=='string'||typeof meta.paths!=='boolean')throw Error('Неверный формат проекта.')
     }else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
       const canvas=await firstPage(await f.arrayBuffer())
@@ -2135,6 +2339,45 @@ async function trial(canvas,title,points,scale){
   loadWorkspace(image,title,{shapes:[{type:'lawn',points}],scale,paths:false,flow:''})
   chosen=0;refresh()
 }
+// Editable geometry only. The examples are synthesized and contain no client data.
+async function curvedExample(circle){
+  const c=document.createElement('canvas'),s=80
+  c.width=(circle?15:32)*s;c.height=(circle?15:16)*s
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='#e8eee0';ctx.fillRect(0,0,c.width,c.height)
+  ctx.strokeStyle='#cfdac8';ctx.lineWidth=1.5
+  ctx.beginPath()
+  for(let x=0;x<c.width;x+=s){ctx.moveTo(x,0);ctx.lineTo(x,c.height)}
+  for(let y=0;y<c.height;y+=s){ctx.moveTo(0,y);ctx.lineTo(c.width,y)}
+  ctx.stroke()
+  function plot(x,y,a,b,turn,title,left){
+    ctx.save();ctx.translate(x*s,y*s);ctx.rotate(turn)
+    ctx.beginPath();ctx.ellipse(0,0,a*s,b*s,0,0,2*Math.PI)
+    ctx.strokeStyle='#ced0c5';ctx.lineWidth=1.4*s;ctx.stroke()
+    ctx.strokeStyle='#fbf9ee';ctx.lineWidth=1.3*s;ctx.stroke()
+    ctx.fillStyle='#cee6ac';ctx.fill();ctx.strokeStyle='#699257';ctx.lineWidth=4;ctx.stroke()
+    ctx.clip()
+    ctx.fillStyle='#a6cc7944'
+    for(let i=-a;i<a;i+=2)ctx.fillRect(i*s,-b*s,s,2*b*s)
+    ctx.restore()
+    ctx.font='600 '+(circle?32:44)+'px Segoe UI,Arial';ctx.fillStyle='#3c5944'
+    ctx.fillText(title,left*s,84)
+    const points=Array.from({length:24},(_,i)=>{
+      const phi=Math.PI*i/12
+      const [dx,dy]=Geo.rot([a*Math.cos(phi),b*Math.sin(phi)],turn)
+      return [(x+dx)*s,(y+dy)*s]
+    })
+    return {type:'lawn',points}
+  }
+  const shapes=circle?[plot(7.5,7.5,5,5,0,'Круг   ·   Ø 10 м',.8)]:[
+    plot(10.5,8.4,9,5.5,.26,'01    Овал   ·   18 × 11 м',1),
+    plot(25.7,8.4,4.5,3,-.57,'02    Овал   ·   9 × 6 м',21)]
+  const image=await decode(c.toDataURL())
+  loadWorkspace(image,circle?'Учебный газон • Круг':'Учебные газоны • Овалы',{shapes,scale:1/s,paths:false,flow:''})
+  chosen=circle?0:-1;refresh()
+}
+$('ovalDemo').onclick=()=>curvedExample(false)
+$('circleDemo').onclick=()=>curvedExample(true)
 $('taperDemo').onclick=async()=>{
   const im=await decode('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawing))
   const canvas=document.createElement('canvas'),s=4
@@ -2197,7 +2440,7 @@ $('rotorDemo').onclick=async()=>{
 }
 $('save').onclick=()=>{
   if(mode&&draft.length||cal.length)return issue('Сначала завершите или отмените текущее действие.')
-  download('Deltser-plan.json',JSON.stringify({version:2,name:source.name,image:source.src,plan:docState}),'application/json')
+  download('Deltser-plan.json',JSON.stringify({version:2,calculation:$('version').textContent,name:source.name,image:source.src,plan:docState}),'application/json')
   modified=false;message('Проект выгружен в JSON. Вернуться к нему можно через «Открыть проект».')
 }
 $('home').onclick=()=>{if(source&&canLeave()){source=null;view=null;modified=false;show('intro',true);show('studio',false);show('save',false);show('restore',true);play()}}
@@ -2421,19 +2664,29 @@ function render(){
     if(i!==-1)bad[i]='Полосовые сопла без входящего полива — № '+uncaught.join(', ')+'.'
   }
   const gaps=scope.reduce((n,d)=>n+(d.largeGaps||0),0)
-  if(gaps)bad.unshift('Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+gaps+'.')
+  if(gaps)bad.unshift(scope.every(d=>d.round)?
+    'У '+gaps+' пар из списка соседей есть недолёт больше 5% расстояния либо сосед вне сектора. Проверьте обратный полив и связи вдоль края.':
+    'Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+gaps+'.')
   const off=total?sum('spill')/total*100:0
   const maxCount=Math.max(0,...scope.map(d=>d.peak))
   const same=scope.every(d=>d.within)
+  const oval=scope.some(d=>d.spillLimit===12),mixed=oval&&scope.some(d=>d.spillLimit===5)
+  const limits=mixed?'За краем до 12% на овалах и до 5% на остальных газонах.':oval?'Для овала допускается до 12% за краем.':'За краем до 5%.'
+  const curved=scope.filter(d=>d.round)
+  const rimPairs=curved.flatMap(d=>d.links.filter(([i,j])=>d.heads[i].arc<360&&d.heads[j].arc<360)
+    .map(([i,j])=>d.heads[i].incoming.includes(j)&&d.heads[j].incoming.includes(i)))
+  const targets=curved.flatMap(d=>d.heads.filter(h=>h.arc<360).map(h=>h.incoming.some(i=>d.heads[i].arc===360)))
   const mutual=scope.reduce((n,d)=>n+d.links.length-d.broken.length,0)
   const pairs=scope.reduce((n,d)=>n+d.links.length,0)
   const oneWay=pairs-mutual-sum('neither')
   $('summary').innerHTML=lawns.length?
     `<h2>${title}</h2><div class="measureline">${metric('Площадь',fmt(total,1)+' м²')}${metric('Дождевателей',scope.reduce((n,d)=>n+d.heads.length,0))}${metric('Покрытие',percent(avg('coverage')))}${metric('За контуром',total?fmt(off,2)+'%':'—')}</div>
-    ${same?'<p class="status-ok">Сухая площадь и выход за край в пределах 5%</p>':''}
+    ${same?'<p class="status-ok">'+(oval?'Оба допуска по площади выполнены':'Сухая площадь и выход за край в пределах 5%')+'</p>':''}
+    ${!same||oval?'<p class="fine">Покрытие от 95%. '+limits+'</p>':''}
     <p class="fine spill-key">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
     ${docState.lessSpill?'<p class="fine">Обычный вариант — '+scope.reduce((n,d)=>n+d.baseline.count,0)+' шт., за контуром ≈ '+fmt(scope.reduce((n,d)=>n+d.baseline.spill,0))+' м². Если показатели совпадают, подходящего улучшения нет.</p>':''}
     <p class="fine">Взаимный долив у ${mutual} из ${pairs} пар.${oneWay?' В одну сторону — '+oneWay+'.':''}${sum('neither')?' Без долива — '+sum('neither')+'.':''} ${selected?selected.style+'.':''}</p>
+    ${targets.length?'<p class="fine">На округлых газонах круговые дождеватели достают до '+targets.filter(Boolean).length+' из '+targets.length+' крайних позиций. Вдоль края взаимный долив у '+rimPairs.filter(Boolean).length+' из '+rimPairs.length+' пар.</p>':''}
     ${scope.some(d=>d.heads.some(h=>h.series==='Static'))?'<p class="supply">'+supplyNote+'</p>':''}
     ${modelLegend(scope)}
         ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
@@ -2458,6 +2711,7 @@ function inspect(){
   const text=h.tip?'Узкий торец газона. Полоса направлена вдоль края. Небольшой недолёт до противоположного дождевателя возможен.':
     h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
     h.arc===270&&h.originalArc>270?'Угол контура '+fmt(h.originalArc,2)+'°. Сопло 210–270° выставлено на 270°. Проверьте узкую полоску у края сектора.':
+    h.round?(h.arc===360?'Полный круг. До всех назначенных соседей вода доходит.':'Сектор подобран по дуге газона. Сверьте долив от внутренних дождевателей и соседей по краю.'):
     h.bend?'Дождеватель стоит на изломе границы. Сектор направлен вдоль её сторон.':
     h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Радиус выбран с учётом соседей и ширины газона.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
   const adjust=h.box?(h.factor<1?'<p>Уменьшить дальность примерно на '+fmt(100*(1-h.factor),1)+'%. Размер полосы оценочный.</p>':''):
