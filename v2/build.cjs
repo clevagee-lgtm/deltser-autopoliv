@@ -5,16 +5,25 @@ const read=p=>fs.readFileSync(p,'utf8')
 const pdf=path.dirname(require.resolve('pdfjs-dist/package.json'))
 const root=path.join(__dirname,'dist')
 fs.mkdirSync(root,{recursive:true})
-const files=['geometry','catalog','parts','engine','garden','app']
+const files=['geometry','catalog','parts','round','engine','garden','app']
+const release=require('./package.json').version
+const catalog=require('./src/catalog')
+const permitted=new Set(['MP-1000','MP-2000','MP-3000','MP-3500','MP-CORNER','MP-LCS-515','MP-RCS-515','MP-SS-530'])
+for(const key of [...Object.keys(catalog.table),...Object.keys(catalog.at3)])if(!permitted.has(key))throw Error('Недопустимое сопло '+key)
+for(let arc=1;arc<=360;arc++){
+  for(const h of catalog.options(arc,'MP'))if(!permitted.has(h.name))throw Error('Недопустимое сопло '+h.name)
+}
 const js=files.map(name=>read('src/'+name+'.js')).join('\n;\n')
 const bundle=file=>fs.readFileSync(path.join(pdf,'build',file+'.min.mjs')).toString('base64')
-const base=read('src/index.html').replace('/*STYLES*/',()=>read('src/styles.css'))
+const base=read('src/index.html').replaceAll('<!--RELEASE-->',release).replace('/*STYLES*/',()=>read('src/styles.css'))
 const reader=read('src/pdf.js')
 const compose=prefix=>base.replace('/*SCRIPTS*/',()=>prefix+'\n'+js.replace(/<\/script/gi,'<\\/script'))
 for(const key of ['pdf','pdf.worker'])fs.copyFileSync(path.join(pdf,'build',key+'.min.mjs'),path.join(root,key+'.mjs'))
 fs.copyFileSync(path.join(pdf,'LICENSE'),path.join(root,'LICENSE-pdfjs.txt'))
 const loader="const moduleUrl=key=>new URL('./'+key+'.mjs',location.href).href;"
-fs.writeFileSync(path.join(root,'index.html'),compose(loader+'\n'+reader))
+const page=compose(loader+'\n'+reader)
+if(/\bMP[ _-]?8\d\d/i.test(page))throw Error('В сборке обнаружено сопло исключённой серии')
+fs.writeFileSync(path.join(root,'index.html'),page)
 const embedded="const modules={pdf:'"+bundle('pdf')+"','pdf.worker':'"+bundle('pdf.worker')+"'};\nconst moduleUrl=key=>URL.createObjectURL(new Blob([Uint8Array.from(atob(modules[key]),c=>c.charCodeAt(0))],{type:'text/javascript'}));"
 fs.writeFileSync('Deltser-poliv.html',compose(embedded+'\n'+reader)+'\n<!--\n'+read(path.join(pdf,'LICENSE')).replaceAll('--','—')+'\n-->')
 console.log('Static site dist/ and offline Deltser-poliv.html ready')

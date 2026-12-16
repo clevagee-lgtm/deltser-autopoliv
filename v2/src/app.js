@@ -156,7 +156,11 @@ async function openFile(f,project=false){
     if(project){
       const data=JSON.parse(await f.text())
       if(data.version!==2||!/^data:image\/(png|jpeg|webp);base64,/.test(data.image)||typeof data.name!=='string')throw Error('Выберите проект Deltser версии 2 в формате JSON.')
-      url=data.image;title=data.name;meta=data.plan
+      url=data.image;title=data.name
+      // Only restore geometry and settings. The current catalogue always
+      // determines the sprinklers, including on old or edited project files.
+      const {shapes,scale,paths,flow,lessSpill}=data.plan||{}
+      meta={shapes:Array.isArray(shapes)?shapes.map(s=>({type:s?.type,points:s?.points})):null,scale,paths,flow,lessSpill}
       if(!meta||typeof meta.flow!=='string'||typeof meta.paths!=='boolean')throw Error('Неверный формат проекта.')
     }else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
       const canvas=await firstPage(await f.arrayBuffer())
@@ -207,6 +211,45 @@ async function trial(canvas,title,points,scale){
   loadWorkspace(image,title,{shapes:[{type:'lawn',points}],scale,paths:false,flow:''})
   chosen=0;refresh()
 }
+// Editable geometry only. The examples are synthesized and contain no client data.
+async function curvedExample(circle){
+  const c=document.createElement('canvas'),s=80
+  c.width=(circle?15:32)*s;c.height=(circle?15:16)*s
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='#e8eee0';ctx.fillRect(0,0,c.width,c.height)
+  ctx.strokeStyle='#cfdac8';ctx.lineWidth=1.5
+  ctx.beginPath()
+  for(let x=0;x<c.width;x+=s){ctx.moveTo(x,0);ctx.lineTo(x,c.height)}
+  for(let y=0;y<c.height;y+=s){ctx.moveTo(0,y);ctx.lineTo(c.width,y)}
+  ctx.stroke()
+  function plot(x,y,a,b,turn,title,left){
+    ctx.save();ctx.translate(x*s,y*s);ctx.rotate(turn)
+    ctx.beginPath();ctx.ellipse(0,0,a*s,b*s,0,0,2*Math.PI)
+    ctx.strokeStyle='#ced0c5';ctx.lineWidth=1.4*s;ctx.stroke()
+    ctx.strokeStyle='#fbf9ee';ctx.lineWidth=1.3*s;ctx.stroke()
+    ctx.fillStyle='#cee6ac';ctx.fill();ctx.strokeStyle='#699257';ctx.lineWidth=4;ctx.stroke()
+    ctx.clip()
+    ctx.fillStyle='#a6cc7944'
+    for(let i=-a;i<a;i+=2)ctx.fillRect(i*s,-b*s,s,2*b*s)
+    ctx.restore()
+    ctx.font='600 '+(circle?32:44)+'px Segoe UI,Arial';ctx.fillStyle='#3c5944'
+    ctx.fillText(title,left*s,84)
+    const points=Array.from({length:24},(_,i)=>{
+      const phi=Math.PI*i/12
+      const [dx,dy]=Geo.rot([a*Math.cos(phi),b*Math.sin(phi)],turn)
+      return [(x+dx)*s,(y+dy)*s]
+    })
+    return {type:'lawn',points}
+  }
+  const shapes=circle?[plot(7.5,7.5,5,5,0,'Круг   ·   Ø 10 м',.8)]:[
+    plot(10.5,8.4,9,5.5,.26,'01    Овал   ·   18 × 11 м',1),
+    plot(25.7,8.4,4.5,3,-.57,'02    Овал   ·   9 × 6 м',21)]
+  const image=await decode(c.toDataURL())
+  loadWorkspace(image,circle?'Учебный газон • Круг':'Учебные газоны • Овалы',{shapes,scale:1/s,paths:false,flow:''})
+  chosen=circle?0:-1;refresh()
+}
+$('ovalDemo').onclick=()=>curvedExample(false)
+$('circleDemo').onclick=()=>curvedExample(true)
 $('taperDemo').onclick=async()=>{
   const im=await decode('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(drawing))
   const canvas=document.createElement('canvas'),s=4
@@ -269,7 +312,7 @@ $('rotorDemo').onclick=async()=>{
 }
 $('save').onclick=()=>{
   if(mode&&draft.length||cal.length)return issue('Сначала завершите или отмените текущее действие.')
-  download('Deltser-plan.json',JSON.stringify({version:2,name:source.name,image:source.src,plan:docState}),'application/json')
+  download('Deltser-plan.json',JSON.stringify({version:2,calculation:$('version').textContent,name:source.name,image:source.src,plan:docState}),'application/json')
   modified=false;message('Проект выгружен в JSON. Вернуться к нему можно через «Открыть проект».')
 }
 $('home').onclick=()=>{if(source&&canLeave()){source=null;view=null;modified=false;show('intro',true);show('studio',false);show('save',false);show('restore',true);play()}}
@@ -493,19 +536,29 @@ function render(){
     if(i!==-1)bad[i]='Полосовые сопла без входящего полива — № '+uncaught.join(', ')+'.'
   }
   const gaps=scope.reduce((n,d)=>n+(d.largeGaps||0),0)
-  if(gaps)bad.unshift('Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+gaps+'.')
+  if(gaps)bad.unshift(scope.every(d=>d.round)?
+    'У '+gaps+' пар из списка соседей есть недолёт больше 5% расстояния либо сосед вне сектора. Проверьте обратный полив и связи вдоль края.':
+    'Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+gaps+'.')
   const off=total?sum('spill')/total*100:0
   const maxCount=Math.max(0,...scope.map(d=>d.peak))
   const same=scope.every(d=>d.within)
+  const oval=scope.some(d=>d.spillLimit===12),mixed=oval&&scope.some(d=>d.spillLimit===5)
+  const limits=mixed?'За краем до 12% на овалах и до 5% на остальных газонах.':oval?'Для овала допускается до 12% за краем.':'За краем до 5%.'
+  const curved=scope.filter(d=>d.round)
+  const rimPairs=curved.flatMap(d=>d.links.filter(([i,j])=>d.heads[i].arc<360&&d.heads[j].arc<360)
+    .map(([i,j])=>d.heads[i].incoming.includes(j)&&d.heads[j].incoming.includes(i)))
+  const targets=curved.flatMap(d=>d.heads.filter(h=>h.arc<360).map(h=>h.incoming.some(i=>d.heads[i].arc===360)))
   const mutual=scope.reduce((n,d)=>n+d.links.length-d.broken.length,0)
   const pairs=scope.reduce((n,d)=>n+d.links.length,0)
   const oneWay=pairs-mutual-sum('neither')
   $('summary').innerHTML=lawns.length?
     `<h2>${title}</h2><div class="measureline">${metric('Площадь',fmt(total,1)+' м²')}${metric('Дождевателей',scope.reduce((n,d)=>n+d.heads.length,0))}${metric('Покрытие',percent(avg('coverage')))}${metric('За контуром',total?fmt(off,2)+'%':'—')}</div>
-    ${same?'<p class="status-ok">Сухая площадь и выход за край в пределах 5%</p>':''}
+    ${same?'<p class="status-ok">'+(oval?'Оба допуска по площади выполнены':'Сухая площадь и выход за край в пределах 5%')+'</p>':''}
+    ${!same||oval?'<p class="fine">Покрытие от 95%. '+limits+'</p>':''}
     <p class="fine spill-key">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
     ${docState.lessSpill?'<p class="fine">Обычный вариант — '+scope.reduce((n,d)=>n+d.baseline.count,0)+' шт., за контуром ≈ '+fmt(scope.reduce((n,d)=>n+d.baseline.spill,0))+' м². Если показатели совпадают, подходящего улучшения нет.</p>':''}
     <p class="fine">Взаимный долив у ${mutual} из ${pairs} пар.${oneWay?' В одну сторону — '+oneWay+'.':''}${sum('neither')?' Без долива — '+sum('neither')+'.':''} ${selected?selected.style+'.':''}</p>
+    ${targets.length?'<p class="fine">На округлых газонах круговые дождеватели достают до '+targets.filter(Boolean).length+' из '+targets.length+' крайних позиций. Вдоль края взаимный долив у '+rimPairs.filter(Boolean).length+' из '+rimPairs.length+' пар.</p>':''}
     ${scope.some(d=>d.heads.some(h=>h.series==='Static'))?'<p class="supply">'+supplyNote+'</p>':''}
     ${modelLegend(scope)}
         ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
@@ -530,6 +583,7 @@ function inspect(){
   const text=h.tip?'Узкий торец газона. Полоса направлена вдоль края. Небольшой недолёт до противоположного дождевателя возможен.':
     h.box?(h.bank?'Полосовые сопла направлены вдоль узкой части газона. На плане показана полная ширина полива.':'Прямоугольная полоса. Соседние позиции чередуются на противоположных сторонах.'):
     h.arc===270&&h.originalArc>270?'Угол контура '+fmt(h.originalArc,2)+'°. Сопло 210–270° выставлено на 270°. Проверьте узкую полоску у края сектора.':
+    h.round?(h.arc===360?'Полный круг. До всех назначенных соседей вода доходит.':'Сектор подобран по дуге газона. Сверьте долив от внутренних дождевателей и соседей по краю.'):
     h.bend?'Дождеватель стоит на изломе границы. Сектор направлен вдоль её сторон.':
     h.role==='Угол'?'Сектор направлен внутрь между сторонами газона.':h.role==='Край'?'Радиус выбран с учётом соседей и ширины газона.':h.role==='Выемка'?'Обход внутреннего угла газона.':'Внутренняя позиция связывает соседние ряды.'
   const adjust=h.box?(h.factor<1?'<p>Уменьшить дальность примерно на '+fmt(100*(1-h.factor),1)+'%. Размер полосы оценочный.</p>':''):

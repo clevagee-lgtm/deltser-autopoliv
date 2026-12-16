@@ -47,6 +47,9 @@ th,td{padding:10px;border-bottom:1px solid var(--line)}th{background:#f1f6f4;fon
 dialog{border:none;border-radius:18px;color:var(--ink);max-height:85vh;width:min(92vw,650px);padding:26px}dialog form{float:right}dialog p,dialog li{margin:12px 0}dialog::backdrop{background:#10232177}dialog a{color:var(--green)}
 #toast{position:fixed;z-index:50;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 19px;border-radius:12px;box-shadow:0 4px 20px #0002;width:max-content;max-width:90vw}
 #printNote{display:none}
+.release{font-size:.79rem;font-variant-numeric:tabular-nums;letter-spacing:.01em;color:var(--muted)}
+@media(max-width:450px){.release{font-size:.72rem}}
+@media(max-width:355px){.release{display:none}}
 .examples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:6px;margin-top:9px}
 .examples button{background:#e5f1eb;color:#075941;padding:9px 4px;font-size:.88rem;line-height:1.22;min-height:43px}
 .examples button:hover:not(:disabled){background:#cee8da}.pitch .examples+.privacy{margin-top:13px}

@@ -2,6 +2,7 @@ const Irrigation=(()=>{
   const G=typeof require==='function'?require('./geometry.js'):Geo
   const C=typeof require==='function'?require('./catalog.js'):Catalog
   const Parts=typeof require==='function'?require('./parts.js'):LawnParts
+  const Round=typeof require==='function'?require('./round.js'):RoundLawn
   const {E,rad,mod,dist,lerp,area,bounds,inside,strict,contains,boundary,angle,next,sector,intersects,rot,add,sub,mul}=G
   const ceil=x=>Math.ceil(x-1e-7)
   const cap=320
@@ -874,7 +875,7 @@ const Irrigation=(()=>{
   // Inside coverage is capped at 100%. Dry and outside areas have
   // independent budgets, so wetting a path can never compensate a hole.
   function within(s){
-    return s.area>0&&s.coverage>=95-E&&s.dry<=s.area*.05+E&&s.spill<=s.area*.05+E
+    return s.area>0&&s.coverage>=95-E&&s.dry<=s.area*.05+E&&s.spill<=s.area*(s.spillLimit??5)/100+E
   }
   function rating(m,s){
     const area=Math.max(s.area,.01),n=m.heads.length
@@ -1006,6 +1007,42 @@ const Irrigation=(()=>{
     }
     return shortest
   }
+  // A curved layout qualifies on its own merits. Never trade an uncovered
+  // nozzle or a wet exclusion for a better match to the fitted ellipse.
+  function roundLayout(p,shape,blocked,lessSpill,spillLimit){
+    const pool=[]
+    function cost(m,s){
+      const spill=100*s.spill/s.area
+      const flow=m.heads.reduce((v,h)=>v+h.flow,0)
+      const regimes=new Set(m.heads.map(h=>h.bar)).size
+      return 2*(100-s.coverage)+.45*spill+.3*Math.max(0,94-s.overlap)+.24*Math.max(0,spill-5)+
+        .1*flow+.8*(regimes-1)+.08*m.broken.length+.08*m.deficit
+    }
+    Round.layouts(p,shape,blocked,fit,m=>{
+      Object.assign(m,auditLinks(m))
+      if(m.near||m.bad||m.missing||m.unpaired)return
+      // Exact head-to-head reach from the axial heads. The extra spill
+      // allowance on an oval never relaxes the distance or angle checks.
+      if(m.heads.some(h=>!h.incoming.length||h.arc<360&&!h.incoming.some(i=>m.heads[i].arc===360)))return
+      if(m.heads.some(h=>h.arc===360&&h.neighbours.some(j=>!sector(h,m.heads[j].p))))return
+      const s=sample(p,[],m.heads,false)
+      if(s.coverage<94||s.spill>(spillLimit+1.5)*s.area/100||s.peak>=8)return
+      pool.push({m,score:cost(m,s)})
+    })
+    const best=[]
+    for(const {m} of pool.sort((u,v)=>u.score-v.score).slice(0,12)){
+      const s=sample(p,[],m.heads,true)
+      s.spillLimit=spillLimit
+      if(within(s)&&s.peak<8)best.push({m,s,score:cost(m,s)})
+    }
+    if(!best.length)return null
+    const first=best.sort((u,v)=>u.score-v.score)[0]
+    if(!lessSpill)return first.m
+    return best.filter(({s,m})=>s.dry<=first.s.dry+E&&s.spill<=first.s.spill+E&&
+      m.broken.length<=first.m.broken.length&&m.neither<=first.m.neither&&
+      m.largeGaps<=first.m.largeGaps&&m.deficit<=first.m.deficit+E)
+      .sort((u,v)=>u.s.spill-v.s.spill)[0].m
+  }
   function design(poly,exclusions=[],opt={}){
     for(const p of [poly,...exclusions.map(s=>s.poly)]){
       const error=G.validate(p)
@@ -1021,6 +1058,8 @@ const Irrigation=(()=>{
     const [l,t,r,b]=bounds(p)
     const convex=!voids.length&&p.length===4&&p.every((q,i)=>mod(angle(q,p[(i+3)%4])-angle(q,next(p,i)))<175)
     const axes=[p,...voids].every(r=>r.every((q,i)=>Math.min(Math.abs(q[0]-next(r,i)[0]),Math.abs(q[1]-next(r,i)[1]))<1e-5))
+    const shape=!voids.length&&!axes&&p.length>=8?Round.measure(p):null
+    const spillLimit=shape?.oval?12:5
     const ends=shortEnds(p)
     let best=null,bestScore=Infinity
     const tested=new Set(),variants=[]
@@ -1031,6 +1070,7 @@ const Irrigation=(()=>{
       tested.add(key)
       Object.assign(m,auditLinks(m))
       const s=sample(p,voids,m.heads,false)
+      s.spillLimit=spillLimit
       const cost=rating(m,s)
       variants.push({m,cost,off:s.spill,dry:s.dry,pre:s})
       if(cost<bestScore){best=m;bestScore=cost}
@@ -1039,6 +1079,10 @@ const Irrigation=(()=>{
     if(band)consider(band)
     const extent=Math.max(r-l,b-t)
     if(extent>400||Math.abs(area(p))>18000)throw Error('Проверьте масштаб. Разделите крупный газон на части до 400 м и 1,8 га.')
+    if(shape){
+      const rounded=roundLayout(p,shape,blocked,opt.lessSpill,spillLimit)
+      if(rounded)return finish(rounded,p,voids,blocked,convex,a,toWorld,spillLimit)
+    }
     const width=minWidth(p)
     const broad=width>=18.2-E&&area(p)>=320
     const wide=broad||width>11+E&&extent>=18&&area(p)>=extent*11
@@ -1283,6 +1327,7 @@ const Irrigation=(()=>{
       function refine(v){
         if(v.fine)return
         v.fine=sample(p,voids,v.m.heads,true)
+        v.fine.spillLimit=spillLimit
         v.final=rating(v.m,v.fine)
         v.pass=within(v.fine)&&!v.m.bad&&!v.m.flags.length&&!v.m.unpaired&&!v.m.missing&&v.fine.peak<10
       }
@@ -1326,6 +1371,9 @@ const Irrigation=(()=>{
       }
     }
     if(!best)best={heads:[],links:[],broken:[],near:0,unpaired:0,missing:0,bad:1,flags:[],style:'Без расстановки'}
+    return finish(best,p,voids,blocked,convex,a,toWorld,spillLimit)
+  }
+  function finish(best,p,voids,blocked,convex,a,toWorld,spillLimit){
     const report=sample(p,voids,best.heads,true)
     const warnings=new Set(best.flags)
     if(best.heads.some(h=>h.arc===270&&h.originalArc>bendLimit+E))warnings.add('Угол выемки больше 275°. Проверьте непокрытый сектор у границы.')
@@ -1337,11 +1385,13 @@ const Irrigation=(()=>{
     if(best.largeGaps)warnings.add('Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+best.largeGaps+'.')
     if(best.near)warnings.add('Проверьте слишком близкие пары — '+best.near+'.')
     if(best.unpaired)warnings.add('Недостаточно соседей у '+best.unpaired+' позиций.')
+    report.spillLimit=spillLimit
     report.within=within(report)
     if(report.area&&report.coverage<95-E)warnings.add('Без полива осталось больше 5% площади газона.')
-    if(report.spill>report.area*.05+E&&report.area>.05)warnings.add('За границей поливается больше 5% площади газона. Проверьте контур и защищённые места.')
+    if(report.spill>report.area*spillLimit/100+E&&report.area>.05)warnings.add('За границей поливается больше '+spillLimit+'% площади газона. Проверьте контур и защищённые места.')
     if(report.hot>0)warnings.add('На части газона перекрываются 8 и более секторов. Проверьте расстояния.')
-    if(!convex&&best.style!=='Сетка по контуру')warnings.add('Сложный контур. Проверьте поперечный шаг и сектор каждого угла.')
+    if(best.round&&report.dry>0&&!best.largeGaps)warnings.add('На закруглении остались сухие участки. Проверьте красные точки вдоль границы.')
+    if(!convex&&!best.round&&best.style!=='Сетка по контуру')warnings.add('Сложный контур. Проверьте поперечный шаг и сектор каждого угла.')
     if(report.area<.05)warnings.add('Газон исключён полностью или слишком мал.')
     if(best.heads.some(h=>blocked.some(v=>intersects(h,v))))throw Error('Есть пересечение с защищённой областью.')
     const world=h=>({...h,p:toWorld(h.p),start:mod(h.start+a),box:h.box?.map(toWorld),
