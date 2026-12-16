@@ -5,7 +5,7 @@ const read=p=>fs.readFileSync(p,'utf8')
 const pdf=path.dirname(require.resolve('pdfjs-dist/package.json'))
 const root=path.join(__dirname,'dist')
 fs.mkdirSync(root,{recursive:true})
-const files=['geometry','catalog','parts','round','engine','garden','app']
+const files=['geometry','catalog','parts','round','overrun','reach','engine','garden','app']
 const release=require('./package.json').version
 const catalog=require('./src/catalog')
 const permitted=new Set(['MP-1000','MP-2000','MP-3000','MP-3500','MP-CORNER','MP-LCS-515','MP-RCS-515','MP-SS-530'])

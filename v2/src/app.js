@@ -87,7 +87,7 @@ function cleanProject(d){
     if(error)throw Error(error)
     if(s.type==='lawn'&&d.shapes.slice(0,i).some(s2=>s2.type==='lawn'&&Geo.overlap(s2.points,s.points)))throw Error('Газоны пересекаются. Обведите их отдельно или объедините в один контур.')
   }
-  if(d.lessSpill!=null&&typeof d.lessSpill!=='boolean')throw Error('Неверные настройки проекта.')
+  if([d.lessSpill,d.budget].some(v=>v!=null&&typeof v!=='boolean'))throw Error('Неверные настройки проекта.')
   return d
 }
 const cache=new Map()
@@ -96,19 +96,16 @@ function compute(d){
   d.shapes.forEach(({type,points},i)=>{
     if(type!=='lawn')return
     const poly=points.map(q=>mul(q,d.scale))
-    const key=JSON.stringify([poly,extras,d.paths,d.lessSpill])
-    let result=cache.get(key)
-    if(!result){
-      result=Irrigation.design(poly,extras,{allowPaths:d.paths,lessSpill:d.lessSpill})
-      if(d.lessSpill){
-        const base=cache.get(JSON.stringify([poly,extras,d.paths,false]))||cache.get(JSON.stringify([poly,extras,d.paths,undefined]))||Irrigation.design(poly,extras,{allowPaths:d.paths})
-        result.baseline={spill:base.spill,count:base.heads.length}
-      }
+    const key=JSON.stringify([poly,extras,d.paths,!!d.lessSpill])
+    let pair=cache.get(key)
+    if(!pair){
+      pair=Irrigation.design(poly,extras,{allowPaths:d.paths,lessSpill:d.lessSpill,both:true})
       if(cache.size>=48)cache.delete(cache.keys().next().value)
-      cache.set(key,result)
+      cache.set(key,pair)
     }
+    const result=d.budget?pair.budget:pair.regular
     const off=heads.length
-    lawns.push({...result,off,i})
+    lawns.push({...result,off,i,regularCount:pair.regular.heads.length,budgetCount:pair.budget.heads.length})
     heads.push(...result.heads.map((h,j)=>({...h,i,off,n:off+j+1})))
   })
   return {lawns,heads}
@@ -120,15 +117,16 @@ function commit(change,select=-1,after=''){
     prev.push(docState);if(prev.length>25)prev.shift();future=[]
     docState=d;view=v;chosen=select;setMode(after);modified=true;refresh()
     return true
-  }catch(e){issue(e.message);$('paths').checked=docState.paths;$('economy').checked=!!docState.lessSpill;return false}
+  }catch(e){controls();issue(e.message);return false}
 }
 function loadWorkspace(image,title,d){
   if(!image.src||!image.naturalWidth||!image.naturalHeight)throw Error('Не удалось открыть изображение.')
   const old=source
   source={src:image.src,name:String(title).slice(0,150),w:image.naturalWidth,h:image.naturalHeight}
   let data=d||{shapes:[],scale:null,paths:false,flow:''}
+  cache.clear()
   try{cleanProject(data);view=compute(data)}catch(e){source=old;throw e}
-  docState=data;prev=[];future=[];chosen=-1;modified=false;zoom=1;cache.clear()
+  docState=data;prev=[];future=[];chosen=-1;modified=false;zoom=1
   setMode(!data.scale?'measure':data.shapes.length?'':'lawn')
   $('base').src=source.src;$('file').textContent=source.name
   $('drawing').setAttribute('viewBox','0 0 '+source.w+' '+source.h)
@@ -159,8 +157,8 @@ async function openFile(f,project=false){
       url=data.image;title=data.name
       // Only restore geometry and settings. The current catalogue always
       // determines the sprinklers, including on old or edited project files.
-      const {shapes,scale,paths,flow,lessSpill}=data.plan||{}
-      meta={shapes:Array.isArray(shapes)?shapes.map(s=>({type:s?.type,points:s?.points})):null,scale,paths,flow,lessSpill}
+      const {shapes,scale,paths,flow,lessSpill,budget}=data.plan||{}
+      meta={shapes:Array.isArray(shapes)?shapes.map(s=>({type:s?.type,points:s?.points})):null,scale,paths,flow,lessSpill,budget}
       if(!meta||typeof meta.flow!=='string'||typeof meta.paths!=='boolean')throw Error('Неверный формат проекта.')
     }else if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
       const canvas=await firstPage(await f.arrayBuffer())
@@ -343,7 +341,9 @@ $('lengthForm').onsubmit=e=>{
   if(commit({scale},-1,docState.shapes.length?'':'lawn'))message('Масштаб применён')
 }
 $('paths').onchange=()=>commit({paths:$('paths').checked},chosen)
-$('economy').onchange=()=>commit({lessSpill:$('economy').checked},chosen)
+for(const [id,budget] of [['economy',true],['careful',false]]){
+  $(id).onclick=()=>{if(!!docState.budget!==budget)commit({budget},chosen)}
+}
 $('types').onclick=e=>{
   const name=e.target.closest('button')?.dataset.type
   if(!name)return
@@ -377,8 +377,15 @@ function controls(){
   $('redo').disabled=!future.length||!!draft.length||!!cal.length
   $('measure').disabled=!scale||!!draft.length;$('paths').checked=docState.paths
   $('paths').disabled=!!draft.length||mode==='measure'
-  $('economy').checked=!!docState.lessSpill
-  $('economy').disabled=$('paths').disabled
+  $('economy').setAttribute('aria-pressed',String(!!docState.budget))
+  $('careful').setAttribute('aria-pressed',String(!docState.budget))
+  $('economy').disabled=$('careful').disabled=$('paths').disabled
+  const count=key=>view.lawns.length?view.lawns.reduce((n,d)=>n+d[key],0)+' шт.':''
+  $('economyCount').textContent=count('budgetCount')
+  $('carefulCount').textContent=count('regularCount')
+  $('planHint').textContent=docState.budget?
+    'Меньше оборудования. На каждом газоне до трёх дождевателей могут поливать дальше 50 см за край, максимум на 2 м.':
+    'Стараемся свести выход за край к минимуму. Небольшой перелив возможен. Число дождевателей на кнопках указано для всего участка.'
   $('print').disabled=!docState.shapes.length||!!draft.length||mode==='measure'
   $('scale').textContent=scale?'100 пикселей плана ≈ '+fmt(scale*100)+' м':'Масштаб не задан'
   $('fit').textContent=Math.round(zoom*100)+'%';$('plus').disabled=zoom>=8;$('minus').disabled=zoom<=1
@@ -470,6 +477,12 @@ function paint(){
     if(!draft.length&&($('spray').checked||focusHead>0)){
       const shown=d.heads.filter((h,j)=>focusHead>0?focusHead===d.off+j+1:!active||active.includes(d.off+j))
       out+=excess(d,shown,s,u)
+      const far=d.marginReport.point
+      if(far&&d.marginReport.peak>=.01&&shown.includes(d.heads[far.id])){
+        const a=mul(far.edge,s),b=mul(far.p,s)
+        out+='<g pointer-events="none">'+polyline([a,b],'white',5*u,'none','polyline')+
+          polyline([a,b],'#a83614',2.5*u,'none','polyline')+circle(b,3.5*u,'#a83614','white',u)+'</g>'
+      }
     }
     for(let pair of d.links){
       let broken=d.broken.some(v=>v[0]===pair[0]&&v[1]===pair[1])
@@ -541,6 +554,9 @@ function render(){
     'Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+gaps+'.')
   const off=total?sum('spill')/total*100:0
   const maxCount=Math.max(0,...scope.map(d=>d.peak))
+  const farthest=scope.reduce((a,d)=>!a||a.marginReport.peak<d.marginReport.peak?d:a,null)
+  const reach=farthest?.marginReport
+  const distance=reach?.point?'≈ '+fmt(reach.peak*100,1)+' см у № '+(farthest.off+reach.point.id+1):'0 см'
   const same=scope.every(d=>d.within)
   const oval=scope.some(d=>d.spillLimit===12),mixed=oval&&scope.some(d=>d.spillLimit===5)
   const limits=mixed?'За краем до 12% на овалах и до 5% на остальных газонах.':oval?'Для овала допускается до 12% за краем.':'За краем до 5%.'
@@ -553,10 +569,12 @@ function render(){
   const oneWay=pairs-mutual-sum('neither')
   $('summary').innerHTML=lawns.length?
     `<h2>${title}</h2><div class="measureline">${metric('Площадь',fmt(total,1)+' м²')}${metric('Дождевателей',scope.reduce((n,d)=>n+d.heads.length,0))}${metric('Покрытие',percent(avg('coverage')))}${metric('За контуром',total?fmt(off,2)+'%':'—')}</div>
-    ${same?'<p class="status-ok">'+(oval?'Оба допуска по площади выполнены':'Сухая площадь и выход за край в пределах 5%')+'</p>':''}
-    ${!same||oval?'<p class="fine">Покрытие от 95%. '+limits+'</p>':''}
+    ${same?'<p class="status-ok">'+(docState.budget?'Покрытие и выход за край в пределах экономного варианта':oval?'Оба допуска по площади выполнены':'Сухая площадь и выход за край в пределах 5%')+'</p>':''}
+    ${!docState.budget&&(!same||oval)?'<p class="fine">Покрытие от 95%. '+limits+'</p>':''}
     <p class="fine spill-key">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
-    ${docState.lessSpill?'<p class="fine">Обычный вариант — '+scope.reduce((n,d)=>n+d.baseline.count,0)+' шт., за контуром ≈ '+fmt(scope.reduce((n,d)=>n+d.baseline.spill,0))+' м². Если показатели совпадают, подходящего улучшения нет.</p>':''}
+    <p class="fine"><b>Максимальный выход за край</b> ${distance}.${reach?.peak>.5?' Проверьте этот участок на плане.':''}</p>
+    <p class="fine">Два–три сектора — <b>${fmt(avg('preferred'),2)}%</b> газона. Один — ${fmt(avg('single'),2)}%, в том числе только круговой — ${fmt(avg('singleFull'),2)}%. Четыре и более — ${fmt(avg('excess'),2)}%.</p>
+    ${docState.budget?'<p class="fine">Без переливов — '+sum('regularCount')+' шт. '+(sum('saved')?'Удалось сократить на '+sum('saved')+' шт.':'Количество совпадает.')+'</p><p class="fine">'+scope.map(d=>'Газон '+(d.i+1)+' · дальше 50 см — '+d.beyond.length+' из 3'+(d.beyond.length?' (№ '+d.beyond.map(j=>j+d.off+1).join(', ')+')':'')+'.').join('<br>')+'</p>':''}
     <p class="fine">Взаимный долив у ${mutual} из ${pairs} пар.${oneWay?' В одну сторону — '+oneWay+'.':''}${sum('neither')?' Без долива — '+sum('neither')+'.':''} ${selected?selected.style+'.':''}</p>
     ${targets.length?'<p class="fine">На округлых газонах круговые дождеватели достают до '+targets.filter(Boolean).length+' из '+targets.length+' крайних позиций. Вдоль края взаимный долив у '+rimPairs.filter(Boolean).length+' из '+rimPairs.length+' пар.</p>':''}
     ${scope.some(d=>d.heads.some(h=>h.series==='Static'))?'<p class="supply">'+supplyNote+'</p>':''}
@@ -591,6 +609,7 @@ function inspect(){
   const separation=h.series==='Static'?'<p class="supply">Отдельная очередь для статики. С MP не включать.</p>':''
   $('detail').innerHTML=`<h3>№ ${h.n} · ${h.role}</h3><b>${h.sku}</b><p>${familyName(h)} · ${pressure(h)} бар</p><p>${text}</p>
   <p>${h.box?size(h):'Сектор '+fmt(h.arc,1)+'°, радиус '+size(h)+'. До дальнего из назначенных соседей '+fmt(h.need)+' м.'}</p>
+  <p>${h.overrun>.001?'Самая дальняя точка за краем ≈ '+fmt(h.overrun*100,1)+' см от границы.':'Полив в пределах внешней границы.'}</p>
   ${adjust}<p>Достаёт до позиций — ${outgoing(h).join(', ')||'нет'}.<br>Поливают эту точку — ${reaches.join(', ')||'нет'}.<br>Назначенные соседи — ${links.join(', ')||'нет'}.</p>
   <p>${fmt(h.flow)} л/мин до настройки</p>${separation}<button class="text" id="allHeads">Все дождеватели</button>`
   $('allHeads').onclick=()=>{focusHead=0;if(view.lawns.length>1)chosen=-1;refresh()}
@@ -651,7 +670,7 @@ window.onbeforeprint=()=>{
   printState=[chosen,focusHead,zone,$('numbers').checked,$('spray').checked,model]
   model=''
   chosen=-1;focusHead=0;zone=-1;$('numbers').checked=$('spray').checked=true
-  $('printNote').textContent=source.name+' · Предварительный эскиз. Давление указано на сопле. Масштаб печати свободный.'
+  $('printNote').textContent=source.name+' · '+(docState.budget?'С переливами (эконом)':'Без переливов (подороже)')+' · Предварительный эскиз. Давление указано на сопле. Масштаб печати свободный.'
   refresh()
 }
 window.onafterprint=()=>{
