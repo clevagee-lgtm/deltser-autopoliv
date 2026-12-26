@@ -35,6 +35,17 @@ const url=file=>pathToFileURL(path.resolve(file)).href
       }
       await p.goto(url(phone?'Deltser-poliv.html':'dist/index.html'))
       await snap('home')
+      if(width===1440||width===390){
+        // No plan exists yet. Resize during the first asynchronous solve.
+        await click('#ovalDemo')
+        await p.locator('#working').waitFor()
+        await p.setViewportSize({width:width===1440?760:520,height})
+        await ready()
+        assert.equal(await p.locator('#rows tr').count(),15)
+        await click('#home')
+        await p.setViewportSize({width,height})
+        assert.deepEqual(errors,[])
+      }
       await click('#emptyPlan');assert.equal(await p.locator('#stage0').isVisible(),false)
       await click('#layoutPlan');assert.ok(await p.locator('#stage0').isVisible())
       await click('#limitsHelp');await p.keyboard.press('Escape')
