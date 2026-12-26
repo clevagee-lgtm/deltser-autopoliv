@@ -12,12 +12,11 @@ const AdaptiveLawn=(()=>{
   // the pitch at the tip. Estimate the local width from nearby clearances.
   function survey(p){
     const [l,t,r,b]=bounds(p),step=Math.max(.21,Math.max(r-l,b-t)/52)
-    const discs=[]
+    const discs=[],clearance=O.meter(p)
     for(let x=l+step/2;x<r;x+=step)for(let y=t+step/2;y<b;y+=step){
       const q=[x,y]
-      if(!G.inside(q,p))continue
-      let c=Infinity
-      for(let k=0;k<p.length;k++)c=Math.min(c,G.dseg(q,p[k],next(p,k)))
+      if(!G.insideXY(x,y,p))continue
+      const c=clearance(x,y)
       if(c>=1)discs.push({p:q,c})
     }
     discs.sort((a,b)=>b.c-a.c)
@@ -189,7 +188,7 @@ const AdaptiveLawn=(()=>{
     const nearest=O.meter(p)
     let total=0,off=0
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-      if(G.inside([x0+i*step,y0+j*step],p)){mask[j*nx+i]=1;total++}
+      if(G.insideXY(x0+i*step,y0+j*step,p)){mask[j*nx+i]=1;total++}
       else{
         const distance=nearest(x0+i*step,y0+j*step)
         depth[j*nx+i]=budget?Math.max(0,distance-.28)+8*Math.max(0,distance-.46)**2+2000*Math.max(0,distance-1.75)**2:
@@ -199,11 +198,15 @@ const AdaptiveLawn=(()=>{
     const unit=100/total
     // Intersect the disk with two radial half planes. A reflex sector
     // takes the union instead of the intersection.
+    // Each adjustment cycle reuses the same physical trial sectors.
+    // Store their scanlines in a single buffer for this layout. A trial
+    // stores only two offsets and never escapes into a saved project.
+    let lines=new Uint32Array(65536),used=0
     function scan(h,change){
       const x=(h.p[0]-x0)/step,y=(h.p[1]-y0)/step,r=h.r/step
       const a=h.start*rad,b=(h.start+h.arc)*rad
       const u=Math.cos(a),v=Math.sin(a),w=Math.cos(b),z=Math.sin(b)
-      let value=0,e=0,row
+      let row
       function span(lo,hi){
         if(lo>hi)return
         if(change){
@@ -213,8 +216,12 @@ const AdaptiveLawn=(()=>{
             if(h.arc===360)full[k]+=change
           }
         }else{
-          value+=weight[row+hi+1]-weight[row+lo]
-          e+=extra[row+hi+1]-extra[row+lo]
+          if(used===lines.length){
+            const more=new Uint32Array(lines.length*2)
+            more.set(lines);lines=more
+          }
+          lines[used++]=row+lo
+          lines[used++]=row+hi+1
         }
       }
       for(let j=Math.ceil(y-r);j<=y+r;j++){
@@ -232,6 +239,22 @@ const AdaptiveLawn=(()=>{
         else if(a2<b1||b2<a1){span(a1,a2);span(b1,b2)}
         else span(Math.min(a1,b1),Math.max(a2,b2))
       }
+    }
+    function project(heads){
+      const ids=new Uint32Array(heads.length+1)
+      for(let i=0;i<heads.length;i++){
+        ids[i]=used;scan(heads[i],0)
+      }
+      ids[heads.length]=used
+      return ids
+    }
+    function read(ids,i){
+      let value=0,e=0
+      for(let j=ids[i];j<ids[i+1];j+=2){
+        const l=lines[j],r=lines[j+1]
+        value+=weight[r]-weight[l]
+        e+=extra[r]-extra[l]
+      }
       return {value:value*unit,off:(e+off)*unit}
     }
     function put(h,change){
@@ -239,7 +262,7 @@ const AdaptiveLawn=(()=>{
       const [a,b,c,d]=bounds(h.box)
       for(let j=Math.ceil((b-y0)/step);j<=(d-y0)/step;j++)for(let i=Math.ceil((a-x0)/step);i<=(c-x0)/step;i++){
         const k=j*nx+i
-        if(!contains([x0+i*step,y0+j*step],h.box))continue
+        if(!G.insideXY(x0+i*step,y0+j*step,h.box)&&!G.boundary([x0+i*step,y0+j*step],h.box))continue
         if(!mask[k]&&wet[k]===(change>0?0:1))off+=change
         wet[k]+=change
       }
@@ -261,7 +284,7 @@ const AdaptiveLawn=(()=>{
         }
       }
     }
-    return {put,prepare,scan,reset(){wet.fill(0);full.fill(0);off=0}}
+    return {put,prepare,project,read,reset(){wet.fill(0);full.fill(0);off=0;used=0}}
   }
 
   function bearings(d){
@@ -324,22 +347,32 @@ const AdaptiveLawn=(()=>{
           trials.push(g)
         }
       }
-      return {i,close,max,trials}
+      const rows=map.project(trials)
+      const missed=trials.map(g=>{
+        const out=[]
+        for(let k=0;k<close.length;k++){
+          const {r,a,linked}=close[k],az=mod(a-g.start)
+          if(g.r<r-E||az>g.arc+E&&az<360-E)out.push(k)
+        }
+        return out
+      })
+      return {i,close,max:Math.max(...trials.map(g=>g.r)),trials,rows,missed}
     }).filter(Boolean).sort((a,b)=>Number(ring[b.i]?.vertex!=null)-Number(ring[a.i]?.vertex!=null)||heads[b.i].need-heads[a.i].need)
     for(let pass=0;pass<cycles;pass++){
       let changed=false
-      for(const {i,close,max,trials} of plans){
+      for(const {i,close,max,trials,rows,missed} of plans){
         const h=heads[i]
         map.put(h,-1);map.prepare(h,max)
         const targets=close.map(({j,r,a,linked})=>({r,a,linked,back:sector(heads[j],h.p),
           alone:!heads.some((u,k)=>k!==j&&k!==i&&sector(u,heads[j].p))}))
         let best=h,min=Infinity
-        for(const g of trials){
-          const {value,off}=map.scan(g,0)
+        for(let k=0;k<trials.length;k++){
+          const g=trials[k]
+          const {value,off}=map.read(rows,k)
           let cost=value+.24*off+shield*Math.max(0,off-4.35)+.15*(g.bar===3)-.04*g.r
-          for(const {r,a,linked,alone,back} of targets){
-            const az=mod(a-g.start)
-            if(g.r>=r-E&&(az<=g.arc+E||az>=360-E))continue
+          if(cost>=min)continue
+          for(const j of missed[k]){
+            const {r,linked,alone,back}=targets[j]
             if(alone)cost+=7
             if(linked)cost+=(back?1.1:1.85)+2.5*Math.max(0,1-g.r/r)
           }
@@ -411,7 +444,7 @@ const AdaptiveLawn=(()=>{
     }
   }
 
-  function constrain(m,p,blocked,fit,limit,keep=new Set()){
+  function constrain(m,p,blocked,fit,limit,keep=new Set(),lastPass=false){
     const heads=m.heads.slice(),report=O.measure(p,heads)
     let changed=false
     for(const [i,h] of heads.entries()){
@@ -425,7 +458,8 @@ const AdaptiveLawn=(()=>{
       for(const r of list){
         if(r>h.r+E||r<h.r*.7||r<1)continue
         for(let [start,arc] of safe(r)){
-          if(full&&arc<360-E||h.arc-arc>90||!rotor&&arc<45)continue
+          const corner=lastPass&&!h.tip&&h.name==='MP-1000'&&h.need>3&&h.arc<=180+E&&arc>=45&&arc<90
+          if(full&&arc<360-E||h.arc-arc>90&&!corner||!rotor&&arc<45)continue
           if(arc<90&&h.series==='MP'&&r<=4.3)arc=Math.min(arc,86.99)
           const g=fit({p:h.p,role:h.role,start,arc},h.need,h.series,blocked,rotor?14.3:10.7,r)
           if(!g||g.r>r+E||g.arc>arc+E||g.r>=h.r-E&&g.arc>=h.arc-E)continue

@@ -70,11 +70,14 @@ const RoundLawn=(()=>{
   // and the nearest internal head, even when the reach is only one-way.
   function layouts(p,shape,blocked,fit,consider){
     const {origin,a,b,theta,rim,oval}=shape
-    const family=b<2.65?'Static':'MP'
-    function trial(count,arm,phase,reach,pad){
+    // A standard MP1000 at 2.8 bar cannot throw less than 3.075 m.
+    // On a whole small circle static heads can be kept on their own zone.
+    const family=b<2.65||!oval&&b<3?'Static':!oval&&b>11&&a<14.4?'Rotor':'MP'
+    const maxThrow=family==='Rotor'?14.3:10.7
+    function trial(count,arm,phase,reach,pad,rimAngles){
       const t=count===3?[phase,90,180-phase,180+phase,270,360-phase]:
         count===2?[-phase,90-phase,180-phase,270-phase]:Array.from({length:6},(_,i)=>phase+i*60)
-      const outer=t.map(rim)
+      const outer=(rimAngles||t).map(rim)
       if(outer.some(q=>!q||!contains(q,p)))return
       const inner=Array.from({length:count},(_,i)=>add(origin,rot([(i-(count-1)/2)*arm*a,0],theta)))
       if(inner.some(q=>!strict(q,p)))return
@@ -104,25 +107,33 @@ const RoundLawn=(()=>{
         const aim=count===1?reachTo[i]*reach:count===2?
           (i%2===0?Math.max(edgeTo[i],b):a*reach):Math.max(edgeTo[i],end?0:b)*ratio
         const pos={p:outer[i],role:'Край',start:0,arc:150}
-        let h=fit(pos,reachTo[i],family,[],10.7,aim)
+        let h=fit(pos,reachTo[i],family,[],maxThrow,aim)
         if(!h)return
         const arc=sectorAt(p,outer[i],origin,h.r,pad)
         if(!arc)return
-        h=fit(arc,reachTo[i],family,blocked,10.7,aim)
+        h=fit(arc,reachTo[i],family,blocked,maxThrow,aim)
         if(!h||Math.abs(h.r-aim)>.22*aim)return
         heads.push(h)
       }
       for(let i=0;i<count;i++){
         const pos={p:inner[i],arc:360,start:0,role:'Внутри',round:true}
         const aim=reachTo[n+i]*(count===3?1.02:1)
-        const h=fit(pos,aim,family,blocked,10.7,aim)
+        const h=fit(pos,aim,family,blocked,maxThrow,aim)
         if(!h||Math.abs(h.r-aim)>.2*aim)return
         heads.push(h)
       }
       consider({heads,links,flags:[],bad:0,round:true,style:count===1?'Круг с центральным дождевателем':'Овал с осевым рядом'})
     }
     if(!oval){
-      for(const t of [0,15,30,45])for(const r of [1,.96])for(const pad of [0,2])trial(1,0,t,r,pad)
+      for(const t of [0,15,30,45])for(const r of [1,.96])for(const pad of [0,2,4,5])trial(1,0,t,r,pad)
+      // In an almost round outline the furthest points may be too far
+      // for a central circle that also has to stay inside the short axis.
+      // Test a symmetric change of angular spacing at the two longer ends.
+      if(a>b*1.04)for(const d of [35,38,41,44,47]){
+        const angles=[d,90,180-d,180+d,270,360-d]
+        for(const pad of [0,2,4,6])for(const reach of [1,.88,.8])
+          trial(1,0,0,reach,pad,angles)
+      }
     }else if(b>=4.1){
       for(const arm of [.48,.5,.46])for(const phi of [30,26,34])
         for(const reach of [.86,.92,1])for(const pad of [2,6,9])trial(3,arm,phi,reach,pad)
@@ -131,9 +142,60 @@ const RoundLawn=(()=>{
       // The nearest central head can then reach each without extending
       // both full circles beyond the permitted area.
       for(const arm of [.54,.56,.58,.6,.62,.64])for(const phase of [0,8,12,16,20,-12,-16,-20])
-        for(const pad of [0,4,7])trial(2,arm,phase,1,pad)
+        for(const pad of [0,4,7]){
+          trial(2,arm,phase,1,pad)
+          // The side jets can stop short of the far end if the two
+          // interior heads still reach every assigned rim position.
+          if(a>6.1&&a<=6.9)trial(2,arm,phase,6.08/a,pad)
+        }
     }
   }
-  return {measure,layouts}
+  // Many large circles fall between the working ranges of full-circle
+  // nozzles. Test a second ring on the actual outline. Every inner
+  // sprinkler must reach its neighbours and its own part of the rim.
+  function rings(p,shape,blocked,fit,consider){
+    const {origin,b,theta,rim}=shape
+    function trial(n,arm,phase,pad,central){
+      const step=360/n,k=2,count=n*k,heads=[],links=[]
+      const outer=Array.from({length:count},(_,i)=>rim(phase+(i-(k-1)/2)*step/k))
+      if(outer.some(q=>!q||!contains(q,p)))return
+      const inner=Array.from({length:n},(_,i)=>add(origin,rot([b*arm,0],(phase+step*i)*rad+theta)))
+      if(inner.some(q=>!strict(q,p)))return
+      const pts=outer.concat(inner)
+      if(central)pts.push(origin)
+      const reach=pts.map(()=>0)
+      function link(i,j){
+        const d=dist(pts[i],pts[j])
+        links.push([i,j]);reach[i]=Math.max(reach[i],d);reach[j]=Math.max(reach[j],d)
+      }
+      for(let i=0;i<count;i++){
+        link(i,(i+1)%count)
+        link(i,count+Math.floor(i/k))
+      }
+      for(let i=0;i<n;i++){
+        link(count+i,count+(i+1)%n)
+        if(central)link(count+i,count+n)
+      }
+      for(const [i,q] of pts.entries()){
+        const pos=i<count?{p:q,role:'Край',arc:150,start:0,round:true}:{p:q,role:'Внутри',arc:360,start:0,round:true}
+        const d=reach[i]
+        let h=fit(pos,d,'MP',blocked,10.7)
+        if(i<count&&h){
+          const arc=sectorAt(p,q,origin,h.r,pad)
+          if(!arc)return
+          h=fit(arc,d,'MP',blocked,10.7)
+        }
+        if(!h||h.r<d-E||h.r>d*1.12)return
+        heads.push(h)
+      }
+      consider({heads,links,flags:[],bad:0,round:true,style:'Круг с внутренним кольцом'})
+    }
+    for(const phase of [0,12,24])for(const pad of [2,4,6,7.5]){
+      trial(4,.427,phase,pad,false)
+      for(const arm of [.46,.47,.475])trial(5,arm,phase,pad,false)
+      trial(6,.5,phase,pad,true)
+    }
+  }
+  return {measure,layouts,rings}
 })()
 if(typeof module!=='undefined')module.exports=RoundLawn

@@ -2,6 +2,14 @@
 const $=id=>document.getElementById(id), show=(el,b)=>{$(el).hidden=!b}
 const {dist,rot,mul,mod,rad,add}=Geo
 const icons={help:'M12 22a10 10 0 1 1 0-20 10 10 0 1 1 0 20 M9 9a3 3 0 1 1 4 3q-1 .5-1 2 M12 17v.2',folder:'M2 19V5h7l3 3h10v11H2ZM2 10h20',save:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',upload:'M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6',pen:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',ruler:'M3 15 15 3l6 6L9 21zM7 12l3 3m0-6 2 2m1-5 3 3',print:'M6 8V3h12v5M6 17H3V8h18v9h-3M6 13h12v8H6z',undo:'M4 5v7h7M4 12c7-11 18-6 16 6',redo:'M20 5v7h-7M20 12C13 1 2 6 4 18',plus:'M4 12h16M12 4v16',minus:'M4 12h16',close:'M5 5l14 14M5 19 19 5',pause:'M8 5v14M16 5v14',play:'M7 4v16l13-8z',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7'}
+Object.assign(icons,{
+  poly:'M5 5h4v4H5zm10 10h4v4h-4zM3 16h4v4H3zm12-12h5v5h-5zM9 7l6-1m3 3-1 6M7 18l8-1M5 16 7 9',
+  rect:'M3 5h18v14H3z',circle:'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z',
+  oval:'M12 6a10 6 0 1 1 0 12 10 6 0 0 1 0-12Z',
+  layers:'M2 8l10-5 10 5-10 5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+  arrow:'M4 12h16m-6-6 6 6-6 6',chevron:'m9 6 6 6-6 6',
+  tick:'M4 13l5 5L20 6',dots:'M4 12h1m6 0h1m6 0h1'
+})
 const ic=(name,w=19)=>`<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`
 document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',ic(b.dataset.i)))
 $('help').setAttribute('aria-label','Как работает расчёт')
@@ -73,9 +81,37 @@ function play(){
   hero(performance.now())
 }
 $('pause').onclick=()=>{running=!running;epoch=performance.now();play()}
+$('limitsHelp').onclick=()=>{$('info').showModal();$('limits').focus()}
+const sketches=[
+  ['M5 7H23V21H37V10H50V35H5Z',[[5,7],[23,7],[23,21],[37,21],[37,10],[50,10],[50,35],[27,35],[5,35]]],
+  ['M5 7L50 13V27L5 35Z',[[5,7],[27,10],[50,13],[50,27],[27,31],[5,35]]],
+  ['M4 7H31V34H4ZM37 11H51V31H37Z',[[4,7],[31,7],[31,34],[4,34],[37,11],[51,11],[51,31],[37,31]]],
+  ['M6 17A16 11 35 1 1 31 32A16 11 35 1 1 6 17ZM35 10A9 7 -30 1 1 48 20A9 7 -30 1 1 35 10Z',[[6,17],[16,10],[31,32],[17,35],[19,24],[34,11],[47,7],[48,20],[39,22]]],
+  ['M27 4A17 17 0 1 1 27 38A17 17 0 0 1 27 4Z',[[27,4],[42,12],[42,30],[27,38],[12,30],[12,12],[27,21]]],
+  ['M10 4H44V38H10Z',[[10,4],[27,4],[44,4],[44,21],[44,38],[27,38],[10,38],[10,21],[27,21]]]
+]
+const previewIndex={mixedDemo:0,taperDemo:1,smallDemo:2,ovalDemo:3,circleDemo:4,rotorDemo:5}
+document.querySelectorAll('.examples button').forEach(el=>{
+  const k=previewIndex[el.id]
+  const [d,points]=sketches[k]
+  const rings=points.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="'+(k===5?17:k===1&&x<20?18:11)+'"/>').join('')
+  el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 55 42"><defs><clipPath id="s'+k+'"><path d="'+d+'"/></clipPath></defs><path d="'+d+'" stroke="#2b8462" stroke-width="1.5" fill="#d0edcd"/><g stroke="#409eab" stroke-width=".8" clip-path="url(#s'+k+')" fill="#4aacc2" fill-opacity=".09">'+rings+'</g>'+points.map(p=>circle(p,2.1,'#0873a4','white',.9)).join('')+'</svg>')
+})
+function showPlan(active){
+  $('heroPlan').classList.toggle('empty',!active)
+  $('emptyPlan').setAttribute('aria-pressed',String(!active))
+  $('layoutPlan').setAttribute('aria-pressed',String(active))
+  $('pause').disabled=!active
+  running=false;play()
+}
+$('emptyPlan').onclick=()=>showPlan(false)
+$('layoutPlan').onclick=()=>showPlan(true)
 epoch-=6700;play()
+let pairTarget=0
+let tool='poly',vertex=-1,keyboardPoint=null,heat=false,probeDot=null
 let printState,source=null,docState=null,prev=[],future=[],mode='',draft=[],editing=-1,moving=null,chosen=-1,focusHead=0,zone=-1,zoom=1,cal=[],view=null,modified=false,loading=false
 function setMode(next=''){
+  tool='poly';vertex=-1;keyboardPoint=probeDot=null;pairTarget=0
   mode=next;model='';draft=[];moving=null;editing=-1;cal=[];focusHead=0;zone=-1;issue()
 }
 function cleanProject(d){
@@ -90,50 +126,58 @@ function cleanProject(d){
   if([d.lessSpill,d.budget].some(v=>v!=null&&typeof v!=='boolean'))throw Error('Неверные настройки проекта.')
   return d
 }
-const cache=new Map()
-function compute(d){
-  const lawns=[],heads=[],extras=d.shapes.filter(s=>s.type!=='lawn').map(s=>({poly:s.points.map(q=>mul(q,d.scale)),type:s.type}))
-  d.shapes.forEach(({type,points},i)=>{
-    if(type!=='lawn')return
-    const poly=points.map(q=>mul(q,d.scale))
-    const key=JSON.stringify([poly,extras,d.paths,!!d.lessSpill])
-    let pair=cache.get(key)
-    if(!pair){
-      pair=Irrigation.design(poly,extras,{allowPaths:d.paths,lessSpill:d.lessSpill,both:true})
-      if(cache.size>=48)cache.delete(cache.keys().next().value)
-      cache.set(key,pair)
-    }
+async function compute(d){
+  const list=PlanRunner.jobs(d),lawns=[],heads=[]
+  await PlanRunner.prepare(list)
+  for(const {i,pair} of list){
     const result=d.budget?pair.budget:pair.regular
     const off=heads.length
     lawns.push({...result,off,i,regularCount:pair.regular.heads.length,budgetCount:pair.budget.heads.length})
     heads.push(...result.heads.map((h,j)=>({...h,i,off,n:off+j+1})))
-  })
-  return {lawns,heads}
+  }
+  const compare=key=>{
+    const all=list.map(job=>job.pair[key])
+    const peak=Math.max(0,...all.map(x=>x.marginReport.peak))
+    const available=all.some(x=>x.heads.length)
+    const valid=all.every(x=>x.within&&!x.bad)
+    const edge=!available?'Нет расстановки':peak<1e-6?'В границах':peak<.01?'За край < 1 см':
+      'За край ≈ '+(peak<1?fmt(peak*100,0)+' см':fmt(peak,2)+' м')
+    return {edge,valid}
+  }
+  return {lawns,heads,normal:compare('regular'),economy:compare('budget')}
 }
 function refresh(){controls();render();inspect();paint()}
-function commit(change,select=-1,after=''){
+async function commit(change,select=-1,after=''){
+  if(PlanRunner.busy)return false
   try{
-    const d=cleanProject({...docState,...change}),v=compute(d)
+    const d=cleanProject({...docState,...change}),v=await compute(d)
     prev.push(docState);if(prev.length>25)prev.shift();future=[]
     docState=d;view=v;chosen=select;setMode(after);modified=true;refresh()
     return true
-  }catch(e){controls();issue(e.message);return false}
+  }catch(e){controls();if(e.name==='AbortError')message(e.message);else issue(e.message);return false}
 }
-function loadWorkspace(image,title,d){
+async function loadWorkspace(image,title,d,selected=-1){
+  if(PlanRunner.busy)return
   if(!image.src||!image.naturalWidth||!image.naturalHeight)throw Error('Не удалось открыть изображение.')
   const old=source
   source={src:image.src,name:String(title).slice(0,150),w:image.naturalWidth,h:image.naturalHeight}
-  let data=d||{shapes:[],scale:null,paths:false,flow:''}
-  cache.clear()
-  try{cleanProject(data);view=compute(data)}catch(e){source=old;throw e}
-  docState=data;prev=[];future=[];chosen=-1;modified=false;zoom=1
+  const data=d||{shapes:[],scale:null,paths:false,flow:''}
+  PlanRunner.clear()
+  try{cleanProject(data);view=await compute(data)}catch(e){
+    source=old
+    if(e.name==='AbortError'){message(e.message);return}
+    throw e
+  }
+  docState=data;prev=[];future=[];chosen=selected;modified=false;zoom=1;heat=false
   setMode(!data.scale?'measure':data.shapes.length?'':'lawn')
   $('base').src=source.src;$('file').textContent=source.name
   $('drawing').setAttribute('viewBox','0 0 '+source.w+' '+source.h)
-  $('sheet').style.width='100%';$('sheet').style.setProperty('--printWidth',Math.min(100,88*source.w/source.h)+'%')
+  $('sheet').style.aspectRatio=source.w+' / '+source.h
+  $('sheet').style.width='100%';$('sheet').style.setProperty('--printWidth',Math.min(100,86*source.w/source.h)+'%')
   $('scroll').scrollTo(0,0);$('numbers').checked=$('spray').checked=true
   show('intro',false);show('studio',true);cancelAnimationFrame(raf)
-  window.scrollTo(0,0);refresh()
+  message('');window.scrollTo(0,0);fitSheet();refresh()
+  $('drawing').focus({preventScroll:true})
 }
 function canLeave(){return !(source&&(modified||draft.length||cal.length))||confirm('Несохранённые изменения будут потеряны. Продолжить?')}
 function decode(src){
@@ -173,7 +217,7 @@ async function openFile(f,project=false){
       c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k))
       c.getContext('2d').drawImage(img,0,0,c.width,c.height);img=await decode(c.toDataURL('image/webp',.95))
     }
-    loadWorkspace(img,title,meta);message('')
+    await loadWorkspace(img,title,meta);if(source)message('')
   }catch(e){message(e instanceof SyntaxError?'Не удалось открыть проект. Проверьте файл.':e.message)}
   finally{loading=false}
 }
@@ -188,7 +232,7 @@ $('demo').onclick=async()=>{
   canvas.width=1520;canvas.height=1148
   canvas.getContext('2d').drawImage(im,0,0)
   const image=await decode(canvas.toDataURL())
-  loadWorkspace(image,'Учебный участок 34 × 24 м',{shapes:[],scale:1/40,paths:false,flow:''})
+  await loadWorkspace(image,'Учебный участок 34 × 24 м',{shapes:[],scale:1/40,paths:false,flow:''})
 }
 // Example geometry only. The demo follows the same calculation path as a saved lawn.
 $('mixedDemo').onclick=async()=>{
@@ -200,14 +244,12 @@ $('mixedDemo').onclick=async()=>{
   const image=await decode(canvas.toDataURL())
   const outline=[[0.642,0.295],[5.277,0.482],[5.325,4.692],[9.004,4.917],[9.372,0.352],[11.451,0.509],[11.483,5.558],[0.843,5.421]]
   const points=outline.map(([u,v])=>[(455-x+20*u)*s,(62-y+20*v)*s])
-  loadWorkspace(image,'Учебный газон разной ширины',{shapes:[{type:'lawn',points}],scale:1/(20*s),paths:false,flow:''})
-  chosen=0;refresh()
+  await loadWorkspace(image,'Учебный газон разной ширины',{shapes:[{type:'lawn',points}],scale:1/(20*s),paths:false,flow:''},0)
 }
 // These examples supply only the image, scale and vertices.
 async function trial(canvas,title,points,scale){
   const image=await decode(canvas.toDataURL())
-  loadWorkspace(image,title,{shapes:[{type:'lawn',points}],scale,paths:false,flow:''})
-  chosen=0;refresh()
+  await loadWorkspace(image,title,{shapes:[{type:'lawn',points}],scale,paths:false,flow:''},0)
 }
 // Editable geometry only. The examples are synthesized and contain no client data.
 async function curvedExample(circle){
@@ -243,8 +285,7 @@ async function curvedExample(circle){
     plot(10.5,8.4,9,5.5,.26,'01    Овал   ·   18 × 11 м',1),
     plot(25.7,8.4,4.5,3,-.57,'02    Овал   ·   9 × 6 м',21)]
   const image=await decode(c.toDataURL())
-  loadWorkspace(image,circle?'Учебный газон • Круг':'Учебные газоны • Овалы',{shapes,scale:1/s,paths:false,flow:''})
-  chosen=circle?0:-1;refresh()
+  await loadWorkspace(image,circle?'Учебный газон • Круг':'Учебные газоны • Овалы',{shapes,scale:1/s,paths:false,flow:''},circle?0:-1)
 }
 $('ovalDemo').onclick=()=>curvedExample(false)
 $('circleDemo').onclick=()=>curvedExample(true)
@@ -283,8 +324,7 @@ $('smallDemo').onclick=async()=>{
   ctx.fillStyle='#46675c';ctx.font='32px Segoe UI,Arial'
   ctx.fillText('1 клетка = 1 м',100,818)
   const image=await decode(c.toDataURL())
-  loadWorkspace(image,'Учебный участок • MP и статика',{shapes,scale:1/s,paths:false,flow:'80'})
-  chosen=-1;refresh()
+  await loadWorkspace(image,'Учебный участок • MP и статика',{shapes,scale:1/s,paths:false,flow:'80'},-1)
 }
 $('rotorDemo').onclick=async()=>{
   const c=document.createElement('canvas')
@@ -313,7 +353,7 @@ $('save').onclick=()=>{
   download('Deltser-plan.json',JSON.stringify({version:2,calculation:$('version').textContent,name:source.name,image:source.src,plan:docState}),'application/json')
   modified=false;message('Проект выгружен в JSON. Вернуться к нему можно через «Открыть проект».')
 }
-$('home').onclick=()=>{if(source&&canLeave()){source=null;view=null;modified=false;show('intro',true);show('studio',false);show('save',false);show('restore',true);play()}}
+$('home').onclick=()=>{if(source&&canLeave()){setMode();source=null;view=null;modified=false;PlanRunner.clear();show('stageNav',false);document.body.classList.remove('editing');show('intro',true);show('studio',false);show('save',false);show('restore',true);window.scrollTo(0,0);play()}}
 $('pick').onclick=$('new').onclick=()=>$('upload').click()
 $('restore').onclick=()=>$('json').click()
 for(const id of ['upload','json'])$(id).onchange=e=>{openFile(e.target.files[0],id==='json');e.target.value=''}
@@ -322,23 +362,25 @@ for(const k of ['dragover','drop','dragleave'])$('drop').addEventListener(k,e=>{
   if(k==='drop')openFile(e.dataTransfer.files[0])
 })
 window.onbeforeunload=e=>{if(source&&(modified||draft.length||cal.length)){e.preventDefault();e.returnValue=true}}
-function history(undo){
+async function history(undo){
+  if(PlanRunner.busy)return
   if(editing>=0||!undo&&(draft.length||cal.length))return
   if(mode==='measure'&&cal.length&&undo){cal.pop();controls();paint();return}
   if(mode&&editing<0&&draft.length&&undo){draft.pop();controls();paint();return}
   const from=undo?prev:future
   if(!from.length)return
-  ;(undo?future:prev).push(docState);docState=from.pop();view=compute(docState);modified=true
+  try{view=await compute(from.at(-1))}catch(e){message(e.message);return}
+  ;(undo?future:prev).push(docState);docState=from.pop();modified=true
   setMode(docState.scale?'':'measure');chosen=-1;refresh()
 }
 $('undo').onclick=()=>history(true);$('redo').onclick=()=>history(false)
 $('measure').onclick=()=>{if(draft.length)return issue('Сначала завершите контур.');setMode('measure');refresh()}
-$('lengthForm').onsubmit=e=>{
+$('lengthForm').onsubmit=async e=>{
   e.preventDefault()
   let n=numeric($('length').value)
   if(!(n>0&&n<=2000)||cal.length!==2)return issue('Введите длину больше 0 и до 2000 метров.')
   const scale=n/dist(...cal)
-  if(commit({scale},-1,docState.shapes.length?'':'lawn'))message('Масштаб применён')
+  if(await commit({scale},-1,docState.shapes.length?'':'lawn'))$('drawing').focus({preventScroll:true})
 }
 $('paths').onchange=()=>commit({paths:$('paths').checked},chosen)
 for(const [id,budget] of [['economy',true],['careful',false]]){
@@ -346,30 +388,40 @@ for(const [id,budget] of [['economy',true],['careful',false]]){
 }
 $('types').onclick=e=>{
   const name=e.target.closest('button')?.dataset.type
-  if(!name)return
+  if(!name||name===mode&&draft.length)return
   if(editing>=0||draft.length)return issue('Завершите контур или нажмите «Отмена».')
-  setMode(name);chosen=-1;refresh()
+  setMode(name);chosen=-1;refresh();$('drawing').focus({preventScroll:true})
 }
-$('cancel').onclick=()=>{setMode(docState.scale?'':'measure');refresh()}
-function finish(){
+$('cancel').onclick=()=>{if(mode){setMode(docState.scale?'':'measure');refresh()}}
+async function finish(points=draft){
   const shapes=docState.shapes.slice(),i=editing>=0?editing:shapes.length
-  if(draft.length<3)return issue('Добавьте ещё точки.')
-  shapes[i]={type:mode,points:draft.slice()}
-  commit({shapes},i)
+  if(points.length<3)return issue('Добавьте ещё точки.')
+  shapes[i]={type:mode,points:points.slice()}
+  return commit({shapes},i)
 }
-$('done').onclick=finish
+$('done').onclick=()=>finish()
+function fitSheet(){
+  if(!source||$('studio').hidden||printState)return
+  const sc=$('scroll'),max=parseFloat(getComputedStyle(sc).maxHeight)
+  const base=Math.min(sc.getBoundingClientRect().width,Number.isFinite(max)?max*source.w/source.h:Infinity)
+  $('sheet').style.width=(Math.floor(base*zoom*10)/10)+'px'
+}
 function scaleView(k){
-  const s=$('scroll'),x=(s.scrollLeft+s.clientWidth/2)/zoom,y=(s.scrollTop+s.clientHeight/2)/zoom
-  zoom=Math.max(1,Math.min(8,k));$('sheet').style.width=(zoom*100)+'%'
-  s.scrollTo({left:x*zoom-s.clientWidth/2,top:y*zoom-s.clientHeight/2})
+  const s=$('scroll'),r=$('sheet').getBoundingClientRect()
+  const x=Math.max(.0,Math.min(1,(s.scrollLeft+Math.min(s.clientWidth,r.width)/2)/r.width))
+  const y=Math.max(.0,Math.min(1,(s.scrollTop+Math.min(s.clientHeight,r.height)/2)/r.height))
+  zoom=Math.max(1,Math.min(8,k));fitSheet()
+  const now=$('sheet').getBoundingClientRect()
+  s.scrollTo(x*now.width-s.clientWidth/2,y*now.height-s.clientHeight/2)
   controls();paint()
 }
+window.addEventListener('resize',()=>{if(source){fitSheet();paint()}})
 $('minus').onclick=()=>scaleView(zoom/1.5);$('plus').onclick=()=>scaleView(zoom*1.5);$('fit').onclick=()=>scaleView(1)
 function controls(){
   const scale=docState.scale
   issue()
   show('restore',false);show('save',true)
-  show('types',!!scale&&mode!=='measure');show('done',!!mode&&mode!=='measure')
+  show('types',!!scale&&mode!=='measure')
   show('lengthForm',mode==='measure'&&cal.length===2)
   show('cancel',!!mode&&(!!scale||cal.length>0))
   $('done').disabled=draft.length<3;$('done').textContent=editing>=0?'Применить правки':'Замкнуть контур'
@@ -383,9 +435,18 @@ function controls(){
   const count=key=>view.lawns.length?view.lawns.reduce((n,d)=>n+d[key],0)+' шт.':''
   $('economyCount').textContent=count('budgetCount')
   $('carefulCount').textContent=count('regularCount')
+  for(const [id,info] of [['careful',view.normal],['economy',view.economy]]){
+    const el=$(id+'Edge')
+    el.textContent=info.valid?info.edge:'Нужна проверка'
+    el.classList.toggle('warn',!info.valid)
+    $(id).title=info.valid?info.edge:info.edge+'. Проверьте предупреждения расчёта.'
+  }
+  const delta=count('regularCount')===count('budgetCount')
   $('planHint').textContent=docState.budget?
-    'Меньше оборудования. На каждом газоне до трёх дождевателей могут поливать дальше 50 см за край, максимум на 2 м.':
-    'Стараемся свести выход за край к минимуму. Небольшой перелив возможен. Число дождевателей на кнопках указано для всего участка.'
+    'До 2 м за край. Дальше 50 см могут поливать не более трёх дождевателей на газон.':
+    'Минимальный выход за край. Небольшой перелив возможен.'
+  if(delta)$('planHint').textContent+=' Число позиций одинаковое.'
+  if(view.lawns.length>1)$('planHint').textContent+=' На кнопках итог по участку.'
   $('print').disabled=!docState.shapes.length||!!draft.length||mode==='measure'
   $('scale').textContent=scale?'100 пикселей плана ≈ '+fmt(scale*100)+' м':'Масштаб не задан'
   $('fit').textContent=Math.round(zoom*100)+'%';$('plus').disabled=zoom>=8;$('minus').disabled=zoom<=1
@@ -393,7 +454,91 @@ function controls(){
   $('prompt').textContent=mode==='measure'?['Отметьте начало отрезка известной длины.','Теперь отметьте второй конец отрезка.','Укажите длину отрезка в метрах.'][cal.length]:
     editing>=0?'Перетащите точки на плане и примените правки.':
     mode?(draft.length>=3?'Нажмите на первую точку, чтобы замкнуть контур.':!draft.length&&source.name.startsWith('Учебный')&&mode==='lawn'?'Масштаб задан. Обведите зелёный газон по углам.':'Отметьте точки по краю области «'+names[mode]+'».'):
-    'Выберите номер сопла или добавьте ещё один контур.'
+    'Выберите дождеватель или добавьте ещё один контур.'
+  const measuring=mode==='measure',drawing=!!mode&&!measuring&&editing<0
+  const calculated=!!view.lawns.length
+  document.body.classList.add('editing')
+  show('stageNav',true)
+  const step=measuring?1:!calculated||drawing&&draft.length?2:3
+  Array.from($('stageNav').children).forEach((el,i)=>{
+    el.classList.toggle('past',i<step)
+    if(i===step)el.setAttribute('aria-current','step')
+    else el.removeAttribute('aria-current')
+  })
+  show('plans',calculated&&!measuring)
+  show('pathOption',docState.shapes.some(s=>s.type==='path'))
+  show('layers',calculated&&!measuring)
+  show('drawingTools',drawing)
+  show('done',!!mode&&!measuring&&tool==='poly')
+  show('dropPoint',editing>=0)
+  $('dropPoint').disabled=vertex<0||draft.length<4
+  $('tools').querySelectorAll('button').forEach(el=>{
+    el.setAttribute('aria-pressed',String(tool===el.dataset.tool))
+    el.disabled=!!draft.length&&tool!==el.dataset.tool
+  })
+  $('types').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.type===mode)))
+  $('drawing').classList.toggle('marking',!!mode)
+  $('drawing').classList.toggle('moving',editing>=0)
+  const active=heat&&calculated&&!mode&&!printState
+  $('mapToggle').setAttribute('aria-pressed',String(active))
+  $('mapToggle').disabled=!!mode
+  $('spray').disabled=active
+  show('mapKey',active)
+  if(!active||!probeDot)show('nextDry',false)
+  if(!probeDot)$('probe').textContent='Нажмите на газон, чтобы узнать, сколько дождевателей поливают эту точку.'
+  if(drawing&&tool!=='poly')$('prompt').textContent=DrawTools.steps[tool][draft.length]||'Проверьте границы.'
+  if(editing>=0)$('prompt').textContent='Перетащите вершину или нажмите на плюс, чтобы добавить точку.'
+  $('prompt').parentElement.classList.toggle('idle',!mode)
+  $('toolbar').classList.toggle('measuring',measuring)
+}
+$('tools').onclick=e=>{
+  const id=e.target.closest('button')?.dataset.tool
+  if(!id||draft.length||editing>=0)return
+  tool=id;keyboardPoint=null;controls();paint()
+  $('drawing').focus({preventScroll:true})
+}
+$('dropPoint').onclick=()=>{
+  if(editing<0||vertex<0||draft.length<4)return
+  draft.splice(vertex,1);vertex=-1;controls();paint()
+}
+$('mapToggle').onclick=()=>{
+  if(mode)return
+  heat=!heat;probeDot=null;model='';zone=-1;focusHead=0;refresh()
+}
+function placeQuick(q){
+  if(draft.length&&dist(draft.at(-1),q)<unit()*2.5)return issue('Выберите другую точку.')
+  const points=draft.concat([q])
+  if(points.length<DrawTools.required[tool]){
+    draft.push(q);controls();paint()
+    return
+  }
+  const problem=DrawTools.validate(tool,points,source.w,source.h)
+  if(problem)return issue(problem)
+  const polygon=DrawTools.shape(tool,points).map(([x,y])=>[Math.max(0,Math.min(x,source.w)),Math.max(0,Math.min(y,source.h))])
+  finish(polygon)
+}
+function preview(q){
+  const g=$('preview')
+  if(!g||moving)return
+  const u=unit(),line=mode==='measure'?cal:draft
+  if(!q||editing>=0||!mode||!line.length||mode==='measure'&&cal.length>1){g.innerHTML='';return}
+  const items=line.concat([q]),manual=mode==='measure'||tool==='poly'
+  const quick=!manual&&items.length===DrawTools.required[tool]
+  const vertices=quick?DrawTools.shape(tool,items):[line.at(-1),q]
+  const col=mode==='measure'?'#7949a5':quick&&DrawTools.validate(tool,items,source.w,source.h)?'#b03928':colors[mode]
+  const length=mode==='measure'?'':DrawTools.hints(tool,items,docState.scale,fmt)
+  let svg=polyline(vertices,col,2*u,quick?col+'20':'none',quick?'polygon':'polyline','stroke-dasharray="'+5*u+' '+3*u+'"')
+  if(manual&&line.length>=2)svg+=polyline([line[0],q],col,1.3*u,'none','polyline','stroke-dasharray="'+4*u+' '+5*u+'"')
+  if(length){
+    const w=(length.length*7+18)*u,x=Math.max(0,Math.min(q[0]+12*u,source.w-w-3*u)),y=q[1]<40*u?q[1]+13*u:q[1]-34*u
+    svg+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+24*u+'" rx="'+5*u+'" fill="#0b3933"/><text x="'+(x+w/2)+'" y="'+(y+16*u)+'" fill="white" text-anchor="middle" font-size="'+12*u+'">'+length+'</text>'
+  }
+  g.innerHTML=svg
+}
+function probeAt(q,fixed=false){
+  if(!heat||mode)return
+  $('probe').textContent=CoverageLayer.probe(q,docState,view)
+  if(fixed){probeDot=q;show('nextDry',false);focusHead=0;paint();inspect()}
 }
 function point(e){
   const r=$('drawing').getBoundingClientRect()
@@ -410,15 +555,16 @@ function focus(n){
   const h=view.heads[n-1];if(!h)return
   const was=focusHead;setMode();chosen=h.i;focusHead=was===n?0:n;refresh()
 }
-function place(e){
-  if(!source||moving)return
-  const q=point(e)
+function place(e,at){
+  if(!source||moving||PlanRunner.busy)return
+  const q=at||point(e)
   if(mode==='measure'){
     if(cal.length>=2)return
     if(cal.length&&dist(cal[0],q)<Math.min(12*unit(),source.w/20))return issue('Отметьте более длинный отрезок для точности.')
     cal.push(q);controls();paint()
     if(cal.length===2){$('length').value='';$('length').focus()}
   }else if(mode&&editing<0){
+    if(tool!=='poly')return placeQuick(q)
     if(draft.length>=3&&dist(draft[0],q)<=unit()*14)return finish()
     if(draft.length>=160)return issue('Замкните контур или уменьшите число точек.')
     if(draft.length&&dist(draft.at(-1),q)<unit()*2.5)return
@@ -426,26 +572,92 @@ function place(e){
   }else if(editing<0){
     let n=Number(e.target.closest('[data-head]')?.dataset.head)
     if(n)return focus(n)
+    if(heat)return probeAt(q,true)
     const b=e.target.closest('[data-shape]')
     model='';chosen=b?Number(b.dataset.shape):-1;focusHead=0;zone=-1;refresh()
   }
 }
-$('drawing').onclick=place
-$('drawing').onkeydown=e=>{if(e.key==='Enter'&&e.target.dataset.head)focus(+e.target.dataset.head)}
+$('drawing').onclick=e=>{if(!e.detail&&e.target.dataset.head)return;keyboardPoint=null;place(e)}
+function insertVertex(i){
+  if(draft.length>=160){issue('В этом контуре уже 160 точек.');return false}
+  vertex=i+1;draft.splice(vertex,0,Geo.lerp(draft[i],Geo.next(draft,i),.5))
+  return true
+}
+$('drawing').onkeydown=e=>{
+  if(PlanRunner.busy||moving)return
+  if(editing>=0&&e.target.dataset.insert!=null&&(e.key==='Enter'||e.key===' ')){
+    e.preventDefault()
+    if(insertVertex(+e.target.dataset.insert)){
+      controls();paint();$('drawing').querySelector('[data-v="'+vertex+'"]').focus({preventScroll:true})
+    }
+    return
+  }
+  const id=e.target.dataset.head
+  if(id&&(e.key==='Enter'||e.key===' ')){e.preventDefault();focus(+id);return}
+  if(e.target.dataset.v!=null)vertex=+e.target.dataset.v
+  if(e.key==='Delete'||e.key==='Backspace'){
+    if(editing>=0){e.preventDefault();controls();$('dropPoint').click();$('drawing').focus({preventScroll:true})}
+    return
+  }
+  if(e.key==='Enter'||e.key===' '){
+    e.preventDefault()
+    if(editing>=0){if(e.key==='Enter')finish();return}
+    if(keyboardPoint)place(e,keyboardPoint)
+    return
+  }
+  const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+  if(!delta)return
+  e.preventDefault()
+  const u=unit()
+  if(editing>=0&&vertex<0)vertex=0
+  const at=editing>=0?draft[vertex]:keyboardPoint||[source.w*.5,source.h*.5]
+  const [x,y]=add(at,mul(delta,u*(e.shiftKey?15:e.altKey?1:4)))
+  const pt=[Math.max(0,Math.min(x,source.w)),Math.max(0,Math.min(y,source.h))]
+  if(editing>=0)draft[vertex]=pt
+  else keyboardPoint=pt
+  controls();paint();preview(pt)
+  if(heat&&!mode)probeAt(pt,true)
+  $('drawing').focus({preventScroll:true})
+}
 $('drawing').onpointerdown=e=>{
-  if(editing<0||e.target.dataset.v==null)return
-  moving={idx:+e.target.dataset.v,pid:e.pointerId,was:draft.slice()}
+  if(editing<0||e.button!==0)return
+  const plus=e.target.dataset.insert
+  if(plus==null&&e.target.dataset.v==null)return
+  const was=draft.slice()
+  if(plus!=null){
+    if(!insertVertex(+plus))return
+  }else vertex=+e.target.dataset.v
+  moving={idx:vertex,pid:e.pointerId,was,origin:point(e),newPoint:plus!=null}
   $('drawing').setPointerCapture(e.pointerId)
+  controls();paint()
 }
 $('drawing').onpointermove=e=>{
-  if(moving?.pid===e.pointerId){draft[moving.idx]=point(e);paint()}
+  if(moving?.pid===e.pointerId){
+    const q=point(e)
+    if(dist(q,moving.origin)>2*unit())moving.drag=true
+    if(moving.drag){draft[moving.idx]=q;paint()}
+  }else if(!moving&&e.pointerType!=='touch'){
+    if(heat&&!mode&&!probeDot)probeAt(point(e))
+    else preview(point(e))
+  }
 }
-$('drawing').onpointerup=e=>{if(moving?.pid===e.pointerId){draft[moving.idx]=point(e);moving=null;paint()}}
-$('drawing').onpointercancel=()=>{if(moving){draft=moving.was;moving=null;paint()}}
+$('drawing').onpointerleave=()=>preview(null)
+$('drawing').onpointerup=e=>{
+  if(moving?.pid!==e.pointerId)return
+  if(moving.drag)draft[moving.idx]=point(e)
+  moving=null;paint()
+}
+$('drawing').onpointercancel=()=>{
+  if(moving){draft=moving.was;moving=null;vertex=-1;controls();paint()}
+}
 window.addEventListener('keydown',e=>{
-  if(!source||$('info').open||e.target.tagName==='INPUT')return
-  if(e.key==='Escape')$('cancel').click()
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();history(!e.shiftKey)}
+  if(!source||$('info').open||$('working').open||e.target.tagName==='INPUT')return
+  if(e.key==='Escape'){
+    if(mode)$('cancel').click()
+    else if(probeDot||focusHead||model||zone>=0){probeDot=null;setMode();refresh()}
+    else if(heat)$('mapToggle').click()
+  }
+  if((e.ctrlKey||e.metaKey)&&(e.code==='KeyZ'||e.key.toLowerCase()==='z')){e.preventDefault();history(!e.shiftKey)}
 })
 // Tint the real footprints outside this lawn. Separate white holes
 // prevent intersecting exclusions from cancelling each other out.
@@ -460,6 +672,7 @@ function excess(d,heads,s,u){
 function paint(){
   if(!source)return
   let u=unit(),s=1/docState.scale,out=''
+  const mapActive=heat&&!mode&&!printState
   docState.shapes.forEach((sh,i)=>{
     if(i===editing)return
     let col=colors[sh.type],attrs='data-shape="'+i+'" fill-opacity=".12" '+(sh.type==='drip'?'stroke-dasharray="'+(7*u)+' '+(4*u)+'"':'')
@@ -469,12 +682,13 @@ function paint(){
   let points=''
   for(const d of view.lawns){
     if(d.i===editing)continue
+    if(mapActive)out+=CoverageLayer.layer(d,docState)
     for(let j=0;j<d.heads.length;j++){
       const h=d.heads[j],idx=d.off+j,sel=focusHead===idx+1,dim=active&&!active.includes(idx)||focusHead>0&&!sel
-      if($('spray').checked||sel)out+=sprayPath(h,s,u,sel,dim||draft.length)
+      if(!mapActive&&$('spray').checked||sel)out+=sprayPath(h,s,u,sel,dim||draft.length)
       if(!draft.length)points+=`<g opacity="${active&&!active.includes(idx)?.25:1}">${marker(h,s,u,idx+1,sel,$('numbers').checked)}</g>`
     }
-    if(!draft.length&&($('spray').checked||focusHead>0)){
+    if(!draft.length&&(mapActive||$('spray').checked||focusHead>0)){
       const shown=d.heads.filter((h,j)=>focusHead>0?focusHead===d.off+j+1:!active||active.includes(d.off+j))
       out+=excess(d,shown,s,u)
       const far=d.marginReport.point
@@ -486,9 +700,13 @@ function paint(){
     }
     for(let pair of d.links){
       let broken=d.broken.some(v=>v[0]===pair[0]&&v[1]===pair[1])
-      if(pair.includes(focusHead-1-d.off))out+=polyline(pair.map(j=>mul(d.heads[j].p,s)),broken?'#c54a0b':'#005072',2*u,'none','polyline',`stroke-dasharray="${4*u} ${3*u}" pointer-events="none"`)
+      if(pair.includes(focusHead-1-d.off)&&(!pairTarget||pair.includes(pairTarget-1-d.off)))out+=polyline(pair.map(j=>mul(d.heads[j].p,s)),broken?'#c54a0b':'#005072',2*u,'none','polyline',`stroke-dasharray="${4*u} ${3*u}" pointer-events="none"`)
     }
-    if(d.dots.length)out+='<g opacity=".7" pointer-events="none">'+d.dots.map(q=>circle(mul(q,s),Math.max(.65*u,d.step*s*.61),'#d44325','none',0)).join('')+'</g>'
+    if(!mapActive&&d.dots.length)out+='<g opacity=".7" pointer-events="none">'+d.dots.map(q=>circle(mul(q,s),Math.max(.65*u,d.step*s*.61),'#d44325','none',0)).join('')+'</g>'
+  }
+  if(mapActive&&probeDot){
+    out+=circle(probeDot,10*u,'none','white',5*u,'pointer-events="none"')
+    out+=circle(probeDot,10*u,'none','#102b30',2.2*u,'pointer-events="none" data-probe=""')
   }
   if(!mode)out+=points
   else if(!draft.length&&mode!=='measure')out+='<g pointer-events="none" opacity=".5">'+points+'</g>'
@@ -496,9 +714,20 @@ function paint(){
   if(line.length){
     let col=mode==='measure'?'#7e32af':colors[mode]
     out+=polyline(line,col,2.5*u,editing>=0?col+'30':'none',editing>=0?'polygon':'polyline')
+    if(editing>=0)line.forEach((a,i)=>{
+      const b=Geo.next(line,i)
+      if(dist(a,b)<46*u)return
+      const q=Geo.lerp(a,b,.5)
+      out+=circle(q,7.8*u,'white',col,1.3*u)
+      out+=polyline([add(q,[-3.4*u,0]),add(q,[3.4*u,0])],col,1.7*u,'none','polyline')
+      out+=polyline([add(q,[0,-3.4*u]),add(q,[0,3.4*u])],col,1.7*u,'none','polyline')
+      out+=circle(q,12*u,'transparent','none',0,'data-insert="'+i+'" role="button" tabindex="0" aria-label="Добавить точку после вершины '+(i+1)+'"')
+    })
     line.forEach((q,i)=>{
+      if(i===vertex&&editing>=0)out+=circle(q,11*u,'#53bda473',col,1.4*u)
+
       out+=circle(q,(i===0?7:5.5)*u,i===0?col:'#fff',i===0?'#fff':col,2*u)
-      if(editing>=0)out+=circle(q,13*u,'transparent','none',0,'data-v="'+i+'"')
+      if(editing>=0)out+=circle(q,12*u,'transparent','none',0,'data-v="'+i+'" tabindex="0" aria-label="Вершина '+(i+1)+'"')
     })
     for(let j=1;j<line.length&&mode!=='measure';j++){
       const a=line[j-1],b=line[j]
@@ -507,7 +736,11 @@ function paint(){
       out+=`<text x="${x}" y="${y-6*u}" stroke="#fff" paint-order="stroke" stroke-width="${4*u}" fill="#15372c" font-size="${13*u}" font-weight="bold" text-anchor="middle">${fmt(dist(a,b)*docState.scale)} м</text>`
     }
   }
-  $('drawing').innerHTML=out
+  if(keyboardPoint){
+    out+=circle(keyboardPoint,8*u,'#eef8fb55','#1a333d',1.8*u,'pointer-events="none"')
+    out+=circle(keyboardPoint,2*u,'#1a333d','white',u,'pointer-events="none"')
+  }
+  $('drawing').innerHTML=out+'<g id="preview" pointer-events="none"></g>'
 }
 $('numbers').onchange=$('spray').onchange=paint
 new ResizeObserver(()=>{if(source)paint()}).observe($('sheet'))
@@ -528,7 +761,52 @@ function modelLegend(scope){
   }
   return '<div class="mix"><h3>Подбор сопел</h3>'+lines.map(row).join('')+'<p class="fine">'+(model?'Повторное нажатие покажет все сопла.':'Нажмите на модель, чтобы выделить её на плане.')+'</p></div>'
 }
+function showDry(next=false){
+  if(mode||!source||!view)return
+  if(!heat)$('mapToggle').click()
+  const lawn=view.lawns.find(d=>d.i===chosen)
+  const spots=CoverageLayer.dry(lawn?[lawn]:view.lawns,docState,view)
+  const sc=$('scroll')
+  sc.scrollIntoView({block:'center'})
+  if(!spots.length){
+    probeDot=null;show('nextDry',false);paint()
+    $('probe').textContent='Карта не показывает отдельного сухого пятна. Расчёт площади учитывает и участки меньше ячейки карты.'
+    return
+  }
+  const i=next&&probeDot?(spots.findIndex(s=>dist(s.point,probeDot)<1e-5)+1)%spots.length:0
+  setMode()
+  if(zoom<2.25)scaleView(2.25)
+  const q=spots[i].point
+  probeDot=q
+  refresh()
+  const [x,y]=mul(q,1/unit())
+  sc.scrollTo(x-sc.clientWidth/2,y-sc.clientHeight/2)
+  show('nextDry',spots.length>1)
+  requestAnimationFrame(()=>{if(heat&&probeDot===q)$('mapKey').scrollIntoView({block:'nearest'})})
+  $('probe').textContent='Сухое место'+(spots.length>1?' '+(i+1)+' из '+spots.length:'')+'. Сюда не попадает вода.'
+  if(!next)$('drawing').focus({preventScroll:true})
+}
+$('nextDry').onclick=()=>showDry(true)
 $('summary').onclick=e=>{
+  if(e.target.closest('[data-dry]')&&!mode){showDry();return}
+  if(e.target.closest('[data-cover]')&&!mode){
+    if(!heat)$('mapToggle').click()
+    $('scroll').scrollIntoView({block:'center'})
+    $('drawing').focus({preventScroll:true})
+    return
+  }
+  if(e.target.closest('[data-overview]')){chosen=-1;setMode();refresh();return}
+  const link=e.target.closest('[data-check]')
+  if(link&&!mode){
+    focusHead=0;focus(+link.dataset.check)
+    pairTarget=+link.dataset.target||0
+    paint()
+    $('scroll').scrollIntoView({block:'center'})
+    const h=view.heads[focusHead-1],s=$('scroll')
+    const [x,y]=mul(h.p,1/docState.scale/unit())
+    s.scrollTo(x-s.clientWidth/2,y-s.clientHeight/2)
+    return
+  }
   const b=e.target.closest('[data-model]')
   if(!b||mode)return
   model=model===b.dataset.model?'':b.dataset.model
@@ -543,11 +821,6 @@ function render(){
   let title=selected?'Газон '+(selected.i+1):'Весь участок'
   const metric=(title,v)=>`<span><strong>${v}</strong>${title}</span>`
   const bad=[...new Set(scope.flatMap(d=>d.warnings.filter(v=>!v.startsWith('Проверьте пары с недолётом'))))]
-  const uncaught=scope.flatMap(d=>d.heads.flatMap((h,j)=>h.box&&!h.incoming.length?[d.off+j+1]:[]))
-  if(uncaught.length){
-    const i=bad.findIndex(x=>x.startsWith('До части полосовых сопел'))
-    if(i!==-1)bad[i]='Полосовые сопла без входящего полива — № '+uncaught.join(', ')+'.'
-  }
   const gaps=scope.reduce((n,d)=>n+(d.largeGaps||0),0)
   if(gaps)bad.unshift(scope.every(d=>d.round)?
     'У '+gaps+' пар из списка соседей есть недолёт больше 5% расстояния либо сосед вне сектора. Проверьте обратный полив и связи вдоль края.':
@@ -556,8 +829,9 @@ function render(){
   const maxCount=Math.max(0,...scope.map(d=>d.peak))
   const farthest=scope.reduce((a,d)=>!a||a.marginReport.peak<d.marginReport.peak?d:a,null)
   const reach=farthest?.marginReport
-  const distance=reach?.point?'≈ '+fmt(reach.peak*100,1)+' см у № '+(farthest.off+reach.point.id+1):'0 см'
-  const same=scope.every(d=>d.within)
+  const distance=reach?.point?(reach.peak<.01?'меньше 1 см':'≈ '+fmt(reach.peak*100,1)+' см')+' у № '+(farthest.off+reach.point.id+1):'0 см'
+  const excluded=scope.reduce((n,d)=>n+Math.abs(Geo.area(docState.shapes[d.i].points))*docState.scale**2,0)-total
+  const areaText=v=>v>0&&v<.005?'&lt; 0,01':'≈ '+fmt(v)
   const oval=scope.some(d=>d.spillLimit===12),mixed=oval&&scope.some(d=>d.spillLimit===5)
   const limits=mixed?'За краем до 12% на овалах и до 5% на остальных газонах.':oval?'Для овала допускается до 12% за краем.':'За краем до 5%.'
   const curved=scope.filter(d=>d.round)
@@ -567,23 +841,66 @@ function render(){
   const mutual=scope.reduce((n,d)=>n+d.links.length-d.broken.length,0)
   const pairs=scope.reduce((n,d)=>n+d.links.length,0)
   const oneWay=pairs-mutual-sum('neither')
+  const singled=avg('single'),pref=avg('preferred'),many=avg('excess')
+  const unattended=scope.flatMap(d=>d.heads.flatMap((h,j)=>h.incoming.length?[]:[d.off+j+1]))
+  const bands=[['dry',Math.max(0,100-avg('coverage'))],['single',singled],['duo',pref],['many',many]]
+  const mark=reach?.point?farthest.off+reach.point.id+1:null
+  const pairsToCheck=scope.flatMap(d=>d.broken.map(([i,j])=>{
+    const a=d.heads[i],b=d.heads[j]
+    const fwd=b.incoming.includes(i),back=a.incoming.includes(j)
+    const reverse=fwd||!back&&b.arc===360&&a.arc!==360
+    const from=reverse?j:i,to=reverse?i:j
+    const h=d.heads[from],g=d.heads[to],short=dist(h.p,g.p)-h.r
+    return {from:d.off+from+1,to:d.off+to+1,both:!fwd&&!back,circle:h.arc===360,
+      reason:h.box?'за полосой':short>Geo.E?'не хватает '+(short<.01?'менее 1':fmt(short*100,1))+' см':'вне сектора',short}
+  })).sort((a,b)=>Number(b.circle)-Number(a.circle)||Number(b.both)-Number(a.both)||b.short-a.short)
+  const more=gaps||pairsToCheck.length?'<details class="pairs"><summary>Проверить пары · '+pairsToCheck.length+'</summary><p class="fine">Первый номер не доливает до второго. Двойная стрелка означает недолёт в обе стороны.</p>'+pairsToCheck.map(x=>'<button data-check="'+x.from+'" data-target="'+x.to+'"><b>№ '+x.from+(x.both?' ↔ ':' → ')+x.to+'</b><span>'+(x.circle?'360° · ':'')+x.reason+'</span>'+ic('chevron',15)+'</button>').join('')+'</details>':''
+  const sameAll=scope.every(d=>d.within&&!d.bad)&&total>.05
+  const stateLabel=docState.budget?'Покрытие и выход за край в пределах экономного варианта':oval?'Оба допуска по площади выполнены':'Сухая площадь и выход за край в пределах 5%'
+  const represented=v=>['До части полосовых сопел','Без входящего полива','В острый угол не попадает','Круговые дождеватели не достают'].some(x=>v.startsWith(x))
+  const warning=bad.filter(v=>!represented(v)&&!v.startsWith('Сложный контур')&&!v.includes('5% расстояния')&&!v.startsWith('Проверьте пары с недолётом'))
+  const missedCircles=pairsToCheck.filter(x=>x.circle)
+  const jump=x=>'<button class="link" data-check="'+x.from+'" data-target="'+x.to+'">№ '+x.from+' → '+x.to+'</button>'
+  const issues=[
+    unattended.length?'Никто не поливает позиции '+unattended.map(n=>'<button class="link" data-check="'+n+'">№ '+n+'</button>').join(', ')+'.':'',
+    missedCircles.length?'Круговые сопла не достают до соседей. '+missedCircles.slice(0,3).map(jump).join(', ')+(missedCircles.length>3?' и ещё '+(missedCircles.length-3)+'.':'.'):'',
+    ...warning
+  ].filter(Boolean)
+  const status=sameAll?'<div class="status-ok">'+ic('tick',16)+'<span>'+stateLabel+'</span></div>':issues.length?'':'<div class="notice">'+(total>.05?'Проверьте расстановку.':'В контуре нет доступной площади.')+'</div>'
   $('summary').innerHTML=lawns.length?
-    `<h2>${title}</h2><div class="measureline">${metric('Площадь',fmt(total,1)+' м²')}${metric('Дождевателей',scope.reduce((n,d)=>n+d.heads.length,0))}${metric('Покрытие',percent(avg('coverage')))}${metric('За контуром',total?fmt(off,2)+'%':'—')}</div>
-    ${same?'<p class="status-ok">'+(docState.budget?'Покрытие и выход за край в пределах экономного варианта':oval?'Оба допуска по площади выполнены':'Сухая площадь и выход за край в пределах 5%')+'</p>':''}
-    ${!docState.budget&&(!same||oval)?'<p class="fine">Покрытие от 95%. '+limits+'</p>':''}
-    <p class="fine spill-key">За контуром ≈ ${fmt(sum('spill'))} м² · Без полива ≈ ${fmt(sum('dry'))} м²</p>
-    <p class="fine"><b>Максимальный выход за край</b> ${distance}.${reach?.peak>.5?' Проверьте этот участок на плане.':''}</p>
-    <p class="fine">Два–три сектора — <b>${fmt(avg('preferred'),2)}%</b> газона. Один — ${fmt(avg('single'),2)}%, в том числе только круговой — ${fmt(avg('singleFull'),2)}%. Четыре и более — ${fmt(avg('excess'),2)}%.</p>
-    ${docState.budget?'<p class="fine">Без переливов — '+sum('regularCount')+' шт. '+(sum('saved')?'Удалось сократить на '+sum('saved')+' шт.':'Количество совпадает.')+'</p><p class="fine">'+scope.map(d=>'Газон '+(d.i+1)+' · дальше 50 см — '+d.beyond.length+' из 3'+(d.beyond.length?' (№ '+d.beyond.map(j=>j+d.off+1).join(', ')+')':'')+'.').join('<br>')+'</p>':''}
-    <p class="fine">Взаимный долив у ${mutual} из ${pairs} пар.${oneWay?' В одну сторону — '+oneWay+'.':''}${sum('neither')?' Без долива — '+sum('neither')+'.':''} ${selected?selected.style+'.':''}</p>
-    ${targets.length?'<p class="fine">На округлых газонах круговые дождеватели достают до '+targets.filter(Boolean).length+' из '+targets.length+' крайних позиций. Вдоль края взаимный долив у '+rimPairs.filter(Boolean).length+' из '+rimPairs.length+' пар.</p>':''}
+    `<div class="resultTitle"><h2>${title}</h2>${selected&&lawns.length>1?'<button class="text" data-overview>Весь участок</button>':''}</div>
+    <div class="measureline">${metric(excluded>.005?'Площадь полива':'Площадь',fmt(total,1)+' м²')}${metric('Дождевателей',scope.reduce((n,d)=>n+d.heads.length,0))}${metric('Покрытие',total?percent(avg('coverage')):'—')}${metric('За контуром',total?fmt(off,2)+'%':'—')}</div>
+    ${excluded>.005?'<p class="fine netArea">Из площади газона исключено '+fmt(excluded)+' м².</p>':''}
+    ${status}
+    ${!docState.budget&&(!sameAll||oval)?'<p class="fine">Покрытие от 95%. '+limits+'</p>':''}
+    ${issues.length?'<div class="notice">'+issues.join('<br>')+'</div>':''}
+    <div class="extent">
+      <p class="fine spill-key">За контуром ${areaText(sum('spill'))} м² · ${!mode&&sum('dry')>.005?'<button class="link" data-dry title="Найти сухое место на плане">Без полива '+areaText(sum('dry'))+' м²</button>':'Без полива '+areaText(sum('dry'))+' м²'}</p>
+      <p class="fine">Максимальный выход за край ${mark?'<button class="link" data-check="'+mark+'">'+distance+'</button>':distance}.</p>
+    </div>
+    ${docState.budget?'<div class="economyNote"><p class="fine">Без переливов — '+sum('regularCount')+' шт. '+(sum('saved')?'Удалось сократить на '+sum('saved')+' шт.':'Количество совпадает.')+'</p><p class="fine">'+scope.map(d=>'Газон '+(d.i+1)+' · дальше 50 см — '+d.beyond.length+' из 3'+(d.beyond.length?' (№ '+d.beyond.map(j=>j+d.off+1).join(', ')+')':'')+'.').join('<br>')+'</p></div>':''}
+    ${total?`<div class="coverSummary">
+      <div class="duoLine"><span>Полив от 2–3 дождевателей</span><strong>${fmt(pref,1)}%</strong></div>
+      <div class="barChart" aria-hidden="true">${bands.map(([key,n])=>'<i class="'+key+'" style="width:'+n+'%"></i>').join('')}</div>
+      <div class="fine mapLegend">${sum('dry')>0?'<span class="dry">Сухо · '+fmt(100-avg('coverage'),2)+'%</span>':''}<span class="single">Один · ${fmt(singled,1)}%</span><span class="many">4 и более · ${fmt(many,1)}%</span></div>
+      ${!mode&&!heat&&(sum('dry')>.005||singled>1)?'<button data-cover class="link showMap">'+ic('layers',15)+'Показать на карте покрытия</button>':''}
+    </div>`:''}
+    <p class="fine">Взаимный долив у ${mutual} из ${pairs} пар.${oneWay?' В одну сторону — '+oneWay+'.':''}${sum('neither')?' Без долива — '+sum('neither')+'.':''}</p>
+    ${targets.length?'<p class="fine">Круговые дождеватели достают до '+targets.filter(Boolean).length+' из '+targets.length+' крайних позиций. Вдоль края взаимный долив у '+rimPairs.filter(Boolean).length+' из '+rimPairs.length+' пар.</p>':''}
+    ${more}
     ${scope.some(d=>d.heads.some(h=>h.series==='Static'))?'<p class="supply">'+supplyNote+'</p>':''}
     ${modelLegend(scope)}
-        ${bad.length?'<div class="notice">'+bad.join('<br>')+'</div>':''}
-    <p class="fine">Перекрытие — ${percent(avg('overlap'))}. Максимум секторов в точке — ${maxCount}. Шаг сетки до ${fmt(Math.ceil(Math.max(...scope.map(d=>d.step))*100))} см. Равномерность осадков не измерялась.</p>`:
-    '<h2>'+(docState.scale?'Обведите газон':'Задайте масштаб')+'</h2><p class="fine">'+(docState.scale?'По углам и сторонам газона появятся дождеватели. Для дорожек и клумб добавьте отдельные контуры.':'Для точности используйте длинную сторону забора или размерную линию чертежа. Затем отметьте границы газона.')+'</p>'
+    <details class="extra"><summary>Подробности расчёта</summary>
+      <p class="fine">${selected?selected.style+'. ':''}Перекрытие — ${percent(avg('overlap'))}. Только один круговой сектор — ${fmt(avg('singleFull'),2)}%. Максимум секторов в точке — ${maxCount}.</p>
+      <p class="fine">Площади рассчитаны по границам секторов. Шаг карты до ${fmt(Math.ceil(Math.max(...scope.map(d=>d.step))*100))} см. Равномерность осадков не измерялась.</p>
+      ${bad.filter(v=>!represented(v)&&!warning.includes(v)).map(v=>'<p class="fine">'+v+'</p>').join('')}
+    </details>`:
+    `<div class="coach"><span>${docState.scale&&mode!=='measure'?'Шаг 3 из 4':'Шаг 2 из 4'}</span>
+    <h2>${docState.scale&&mode!=='measure'?'Обведите газон':'Задайте масштаб'}</h2>
+    ${docState.scale&&mode!=='measure'?'<p>Отметьте углы по порядку и вернитесь к первой точке. Для простой формы выберите инструмент над планом.</p><div class="tip">Дом, дорожки и клумбы можно будет обвести отдельно.</div>':'<p>Найдите на плане отрезок известной длины. Например, сторону забора или размерную линию.</p><svg class="rulerHint" viewBox="0 0 270 82" aria-hidden="true"><rect width="270" height="82" rx="8" fill="#eff6f2"/><path d="M25 42H245M25 29V57M245 29V57" stroke="#718378" stroke-width="1.5"/><path d="M25 42H245" stroke="#863aa0" stroke-dasharray="6 3" stroke-width="2"/><g fill="#803b97" stroke="white" stroke-width="2"><circle cx="25" cy="42" r="7"/><circle cx="245" cy="42" r="7"/></g><text x="135" y="29" text-anchor="middle" fill="#43314e" font-size="16" font-weight="600">12 м</text></svg><p class="fine">Нажмите на оба конца отрезка и введите длину в метрах. Чем длиннее отрезок, тем точнее масштаб.</p>'}
+    </div>`
   show('shapeList',!!docState.shapes.length)
-  $('shapeList').innerHTML='<h3>Контуры</h3>'+docState.shapes.map((s,i)=>`<div class="item"><button data-select="${i}" class="${chosen===i?'active':'outline'}" ${draft.length||mode==='measure'?'disabled':''}>${names[s.type]} ${i+1}<span>${fmt(Math.abs(Geo.area(s.points))*docState.scale**2,1)} м²</span></button><button class="icon" data-edit="${i}" title="Изменить" aria-label="Изменить контур ${i+1}" ${draft.length||mode==='measure'?'disabled':''}>${ic('pen',17)}</button><button class="icon" title="Удалить" aria-label="Удалить контур ${i+1}" data-delete="${i}" ${draft.length||mode==='measure'?'disabled':''}>${ic('trash',17)}</button></div>`).join('')+(selected?'<div class="infoRow"><button class="text" data-select="-1">Показать весь участок</button></div>':'')
+  $('shapeList').innerHTML='<h3>Контуры</h3>'+docState.shapes.map((s,i)=>`<div class="item"><button data-select="${i}" class="${chosen===i?'active':'outline'}" ${draft.length||mode==='measure'?'disabled':''}>${names[s.type]} ${i+1}<span>${fmt(Math.abs(Geo.area(s.points))*docState.scale**2,1)} м²</span></button><button class="icon" data-edit="${i}" title="Изменить" aria-label="Изменить контур ${i+1}" ${draft.length||mode==='measure'?'disabled':''}>${ic('pen',17)}</button><button class="icon" title="Удалить" aria-label="Удалить контур ${i+1}" data-delete="${i}" ${draft.length||mode==='measure'?'disabled':''}>${ic('trash',17)}</button></div>`).join('')+(selected&&lawns.length>1?'<div class="infoRow"><button class="text" data-select="-1">Показать весь участок</button></div>':'')
   $('flow').value=docState.flow
   show('water',!!heads.length);show('schedule',!!heads.length)
   hydraulic()
@@ -595,7 +912,10 @@ function outgoing(h){
 function inspect(){
   const h=view.heads[focusHead-1]
   show('detail',!!h)
+  show('peek',!!h)
   if(!h)return
+  $('peek').innerHTML='<b>№ '+h.n+' · '+h.sku+'</b><span>'+size(h)+(h.box?'':' · '+fmt(h.arc,1)+'°')+'</span><button aria-label="Снять выделение" class="icon">'+ic('close')+'</button>'
+  $('peek').querySelector('button').onclick=()=>$('allHeads').click()
   const reaches=h.incoming.map(i=>i+1+h.off)
   const links=h.neighbours.map(i=>i+1+h.off)
   const text=h.tip?'Узкий торец газона. Полоса направлена вдоль края. Небольшой недолёт до противоположного дождевателя возможен.':
@@ -612,7 +932,7 @@ function inspect(){
   <p>${h.overrun>.001?'Самая дальняя точка за краем ≈ '+fmt(h.overrun*100,1)+' см от границы.':'Полив в пределах внешней границы.'}</p>
   ${adjust}<p>Достаёт до позиций — ${outgoing(h).join(', ')||'нет'}.<br>Поливают эту точку — ${reaches.join(', ')||'нет'}.<br>Назначенные соседи — ${links.join(', ')||'нет'}.</p>
   <p>${fmt(h.flow)} л/мин до настройки</p>${separation}<button class="text" id="allHeads">Все дождеватели</button>`
-  $('allHeads').onclick=()=>{focusHead=0;if(view.lawns.length>1)chosen=-1;refresh()}
+  $('allHeads').onclick=()=>{focusHead=pairTarget=0;if(view.lawns.length>1)chosen=-1;refresh()}
 }
 $('shapeList').onclick=e=>{
   const b=e.target.closest('button');if(!b||draft.length||mode==='measure')return
@@ -636,7 +956,8 @@ function hydraulic(){
   const g=[]
   z.items.forEach((item,i)=>item.ids.forEach(id=>g[id]=i+1))
   view.rows=view.heads.map((h,i)=>[i+1,h.role,h.sku,familyName(h),size(h),h.box?'—':fmt(h.arc,1)+'°',pressure(h),fmt(h.flow),g[i]||'—'])
-  $('rows').innerHTML=view.rows.map(row=>`<tr class="${focusHead===row[0]?'selected':''}"><td><button data-id="${row[0]}">${row[0]}</button></td>${row.slice(1).map(x=>'<td>'+x+'</td>').join('')}</tr>`).join('')
+  const labels=['№','Назначение','Модель','Тип','Радиус / полоса','Сектор','бар','л/мин','Очередь']
+  $('rows').innerHTML=view.rows.map(row=>`<tr class="${focusHead===row[0]?'selected':''}"><td><button data-id="${row[0]}">${row[0]}</button></td>${row.slice(1).map((x,i)=>'<td data-label="'+labels[i+1]+'">'+x+'</td>').join('')}</tr>`).join('')
 }
 $('zones').onclick=e=>{
   const button=e.target.closest('[data-zone]')
@@ -666,7 +987,7 @@ $('csv').onclick=()=>{
   download('Deltser-poliv.csv','\uFEFF'+[fields,...rows].map(r=>r.map(s=>'"'+String(s).replaceAll('"','""')+'"').join(';')).join('\r\n'),'text/csv;charset=utf-8')
 }
 window.onbeforeprint=()=>{
-  if(!source)return
+  if(!source||printState)return
   printState=[chosen,focusHead,zone,$('numbers').checked,$('spray').checked,model]
   model=''
   chosen=-1;focusHead=0;zone=-1;$('numbers').checked=$('spray').checked=true

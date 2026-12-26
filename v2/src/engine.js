@@ -5,6 +5,13 @@ const Irrigation=(()=>{
   const Round=typeof require==='function'?require('./round.js'):RoundLawn
   const Adaptive=typeof require==='function'?require('./reach.js'):AdaptiveLawn
   const O=typeof require==='function'?require('./overrun.js'):Overrun
+  const Grid=typeof require==='function'?require('./grid.js'):SprayGrid
+  const Accurate=typeof require==='function'?require('./area.js'):SprayArea
+  const Tune=typeof require==='function'?require('./tune.js'):TuneSpray
+  const Centres=typeof require==='function'?require('./centres.js'):CircleReach
+  const Rows=typeof require==='function'?require('./rows.js'):EdgeRows
+  const Taper=typeof require==='function'?require('./taper.js'):TaperRows
+  const Repair=typeof require==='function'?require('./recovery.js'):CoverageRepair
   const {E,rad,mod,dist,lerp,area,bounds,inside,strict,contains,boundary,angle,next,sector,intersects,rot,add,sub,mul}=G
   const ceil=x=>Math.ceil(x-1e-7)
   const cap=320
@@ -261,14 +268,18 @@ const Irrigation=(()=>{
     // Keep one ray on the boundary when reducing the arc. Do not
     // count a neighbour outside the fitted sector as reached.
     const shift=arc-pos.arc,center=mod(pos.start-Math.max(0,shift)/2)
-    let best=null,bestScore=Infinity
+    let best=null,bestScore=Infinity,chosenStart=center,chosenRadius=0
+    // Build the catalogue object once per winning setting. A temporary
+    // footprint is only needed when testing a protected area.
+    const probe=blocked.length?{p:pos.p,start:center,arc,r:0}:null
     for(const item of choices(arc,series)){
       if(short&&item.name!=='MP-1000'||item.name==='MP-CORNER'&&arc>=90)continue
       const max=Math.min(item.nominal,softLimit)
       if(max<item.min-E)continue
       const r=Math.min(max,Math.ceil((Math.max(item.min,aim)-E)*100)/100)
-      const h={...pos,...item,r,start:center,arc,need,originalArc:pos.arc,originalStart:pos.start}
-      if(blocked.length){
+      if(probe){
+        const h=probe
+        h.start=center;h.r=r
         const allowed=()=>!blocked.some(p=>intersects(h,p))
         if(!allowed()){
           let rr=0,ss=center
@@ -290,19 +301,22 @@ const Irrigation=(()=>{
           if(!allowed())continue
         }
       }
-      let score=1000*Math.max(0,aim-h.r)+Math.max(0,h.r-aim)
+      const radius=probe?probe.r:r
+      let score=1000*Math.max(0,aim-radius)+Math.max(0,radius-aim)
       if(rotor){
         // Compare flow per sector as well as screw travel. Prefer matched
         // inserts near their design throw and avoid strong stream breakup.
-        const fraction=1-h.r/item.nominal
-        const target=Math.max(.5,h.r*h.r*arc/360*.25)
+        const fraction=1-radius/item.nominal
+        const target=Math.max(.5,radius*radius*arc/360*.25)
         score+=fraction*2+Math.abs(Math.log(item.flow/target))*.6
       }else{
         score+=item.nominal*.004+(item.bar===3?.055:0)
       }
-      if(score<bestScore){bestScore=score;best=h}
+      if(score<bestScore){
+        bestScore=score;best=item;chosenStart=probe?probe.start:center;chosenRadius=radius
+      }
     }
-    return best
+    return best&&{...pos,...best,r:chosenRadius,start:chosenStart,arc,need,originalArc:pos.arc,originalStart:pos.start}
   }
   function nozzles(m,series,blocked,softLimit,limits=null){
     const needs=m.points.map(()=>0)
@@ -547,9 +561,9 @@ const Irrigation=(()=>{
     return {missing,near,unpaired,deficit,largeGaps,gapPenalty,neither}
   }
   // A separate measurement grid never adds, removes or moves a nozzle.
-  function sample(p,voids,heads,fine,measureEdge=false){
+  function sample(p,voids,heads,fine,measureEdge=false,raster=null){
     let [l,t,r,b]=bounds(p),span=Math.max(r-l,b-t)
-    const margin=Math.max(0,...heads.map(h=>h.box?Math.hypot(h.r,h.width):h.r))
+    const margin=Math.max(raster?.extent||0,...heads.map(h=>h.box?Math.hypot(h.r,h.width):h.r))
     const step=Math.max(Math.min(fine?.047:.16,span/(fine?150:42)),(span+2*margin)/(fine?500:147))
     const edge=Math.ceil(margin/step)+1
     const nx=Math.ceil((r-l)/step)+2*edge,ny=Math.ceil((b-t)/step)+2*edge
@@ -570,26 +584,14 @@ const Irrigation=(()=>{
       }
     }
     paint(p,1);voids.forEach(q=>paint(q,0))
-    for(let h of heads){
-      const [x,y]=h.p
-      const [x1,y1,x2,y2]=h.box?bounds(h.box):[x-h.r,y-h.r,x+h.r,y+h.r]
-      const lowX=Math.max(0,ceil((x1-x0)/step)),hiX=Math.min(nx-1,Math.floor((x2-x0)/step+E))
-      const lowY=Math.max(0,ceil((y1-y0)/step)),hiY=Math.min(ny-1,Math.floor((y2-y0)/step+E))
-      let u=Math.cos(h.start*rad),v=Math.sin(h.start*rad),w=Math.cos((h.start+h.arc)*rad),z=Math.sin((h.start+h.arc)*rad)
-      for(let j=lowY;j<=hiY;j++)for(let i=lowX;i<=hiX;i++){
-        let dx=x0+i*step-x,dy=y0+j*step-y
-        if(h.box&&!contains([x+dx,y+dy],h.box))continue
-        if(!h.box){
-          if(dx*dx+dy*dy>h.r*h.r+E)continue
-          if(h.arc!==360){
-            const a=u*dy>=v*dx-E,b=z*dx>=w*dy-E
-            if(h.arc<=180?!(a&&b):!(a||b))continue
-          }
-        }
-        wet[j*nx+i]++
-        if(h.arc===360)full[j*nx+i]=1
-      }
+    const map={nx,ny,x0,y0,step,wet,full,mask}
+    function run(row,lo,hi,round=false){
+      if(lo>hi)return
+      if(round)full.fill(1,row+lo,row+hi+1)
+      for(let i=row+lo;i<=row+hi;i++)wet[i]++
     }
+    for(const h of heads)Grid.intervals(map,h,run)
+    if(raster)Object.assign(raster,map)
     let total=0,dry=0,double=0,off=0,dots=[],peak=0,hot=0,singleFull=0,preferred=0
     // A concave pocket can be entirely inside a footprint. Include the
     // wet exterior cells as well as the edges of the sectors and strips.
@@ -680,17 +682,22 @@ const Irrigation=(()=>{
   }
   // Cut off a long narrow extension at its junction with the main lawn.
   // Account for mildly nonparallel sides. No pair of co-located end heads.
-  function limb(p,blocked){
+  function limb(p,blocked,alignBanks=false){
     for(let i=0;i<p.length;i++){
-      const left=p[i],right=next(p,i),a=angle(left,right),w=dist(left,right)
+      const left=p[i],right=next(p,i),w=dist(left,right)
       if(w<1.08||w>2.2+E)continue
+      // A few centimetres of error on a short cap can rotate its
+      // normal several metres across a long arm. Prefer the normal,
+      // but also try the continuous bank as a guide, keeping both edges.
+      const prev=p[(i+p.length-1)%p.length],after=p[(i+2)%p.length]
+      const a=alignBanks?(dist(left,prev)>dist(right,after)?angle(left,prev):angle(right,after))-90:angle(left,right)
       const project=q=>rot(sub(q,left),-a*rad)
-      const flat=p.map(project),end=flat[(i+2)%p.length],begin=flat[(i+p.length-1)%p.length]
-      if(Math.abs(begin[0])>.55||Math.abs(end[0]-w)>.55)continue
+      const flat=p.map(project),end=flat[(i+2)%p.length],begin=flat[(i+p.length-1)%p.length],cap=flat[(i+1)%p.length]
+      if(Math.abs(cap[1])>.22||cap[0]<.95*w||Math.abs(begin[0])>.55||Math.abs(end[0]-cap[0])>.55)continue
       let depth=Math.min(begin[1],end[1])
       if(depth<5)continue
-      const leftAt=x=>lerp(left,p[(i+p.length-1)%p.length],x/begin[1])
-      const rightAt=x=>lerp(right,p[(i+2)%p.length],x/end[1])
+      const leftAt=x=>lerp(left,prev,x/begin[1])
+      const rightAt=x=>lerp(right,after,x/end[1])
       let first=2,last=p.length,from=null
       const width=Math.max(w,dist(leftAt(depth),rightAt(depth)))
       if(width<=1.5+E&&p.length>=7){
@@ -698,8 +705,8 @@ const Irrigation=(()=>{
         const step=flat[(i+(shortLeft?p.length-2:3))%p.length],far=flat[(i+(shortLeft?p.length-3:4))%p.length]
         const x=shortLeft?0:w
         const along=shortLeft?end[1]:begin[1]
-        if(Math.abs(step[1]-depth)<.1&&far[1]>depth+2&&far[1]<along-E&&
-           Math.abs(far[0]-step[0])<.15&&Math.abs(step[0]-x)<.6&&Math.abs(far[0]-x)+w<=2){
+        if(Math.abs(step[1]-depth)<(alignBanks?.22:.1)&&far[1]>depth+2&&far[1]<along-E&&
+           Math.abs(far[0]-step[0])<.15&&Math.abs(step[0]-x)<.6&&Math.abs(far[0]-x)+w<=2+E){
           depth=far[1];from=!shortLeft
           if(shortLeft)last-=3;else first+=3
         }
@@ -918,7 +925,7 @@ const Irrigation=(()=>{
       m.neither*2.2+m.broken.length*.25+2.8*m.deficit+5*m.gapPenalty+.28*m.largeGaps+
       .34*dry+5*Math.max(0,dry-5)+.53*off+.11*Math.max(0,off-5)+Math.min(9,Math.max(0,off-5)*1.5)+crowding+
       .42*Math.max(0,regimes-1)+.09*new Set(m.heads.map(h=>h.name)).size+
-      .17*s.single+.14*s.singleFull+.025*s.excess+
+      (m.wings?.54:.17)*s.single+.14*s.singleFull+.025*s.excess+
       .75*m.heads.filter(h=>h.box&&!h.incoming.length).length
   }
   // Identify a short end joining two long edges. Adjacent clicks along a
@@ -1047,10 +1054,12 @@ const Irrigation=(()=>{
       const spill=100*s.spill/s.area
       const flow=m.heads.reduce((v,h)=>v+h.flow,0)
       const regimes=new Set(m.heads.map(h=>h.bar)).size
-      return 2*(100-s.coverage)+.45*spill+.3*Math.max(0,94-s.overlap)+.24*Math.max(0,spill-5)+
+      // A lone 360° spray at the rim is particularly weak. Spend some
+      // of the ordinary spill allowance on sectors that meet it there.
+      return (m.heads.length>9?.75*m.heads.length+.095*s.excess:0)+2*(100-s.coverage)+.45*spill+.3*Math.max(0,94-s.overlap)+(!shape.oval?.9*s.singleFull:0)+.24*Math.max(0,spill-5)+
         .1*flow+.8*(regimes-1)+.08*m.broken.length+.08*m.deficit
     }
-    Round.layouts(p,shape,blocked,fit,m=>{
+    function review(m){
       Object.assign(m,auditLinks(m))
       if(m.near||m.bad||m.missing||m.unpaired)return
       // Exact head-to-head reach from the axial heads. The extra spill
@@ -1059,13 +1068,27 @@ const Irrigation=(()=>{
       if(m.heads.some(h=>h.arc===360&&h.neighbours.some(j=>!sector(h,m.heads[j].p))))return
       const s=sample(p,[],m.heads,false)
       if(s.coverage<94||s.spill>(spillLimit+1.5)*s.area/100||s.peak>=8)return
-      pool.push({m,score:cost(m,s)})
-    })
+      pool.push({m,score:cost(m,s),off:s.spill})
+    }
+    Round.layouts(p,shape,blocked,fit,review)
+    if(!shape.oval&&!pool.length&&shape.b>=5.89&&shape.a<=14.3)
+      Round.rings(p,shape,blocked,fit,review)
     const best=[]
-    for(const {m} of pool.sort((u,v)=>u.score-v.score).slice(0,12)){
+    const sorted=pool.sort((u,v)=>u.score-v.score)
+    const top=new Set(sorted.slice(0,12))
+    // The fewest dry cells can come from several excessive edge sprays.
+    // Also inspect the best restrained footprints before discarding them.
+    if(shape.oval)for(const v of [...pool].sort((a,b)=>a.off-b.off).slice(0,6))top.add(v)
+    // Compare more than one count when the best area score is just
+    // above the distance limit at four or more different sprinklers.
+    for(const n of [12,15,19])for(const x of sorted.filter(v=>v.m.heads.length===n).slice(0,4))top.add(x)
+    for(const {m} of top){
       const s=sample(p,[],m.heads,true)
       s.spillLimit=spillLimit
-      if(within(s)&&s.peak<8)best.push({m,s,score:cost(m,s)})
+      // In a symmetric circle six similar rays hit the edge. A setting
+      // over 50 cm at each of them cannot be reused in the economy mode.
+      const excess=!O.budget(O.measure(p,m.heads)).allowed
+      if(within(s)&&s.peak<8)best.push({m,s,score:cost(m,s)+(excess?20:0)})
     }
     if(!best.length)return null
     const first=best.sort((u,v)=>u.score-v.score)[0]
@@ -1082,7 +1105,7 @@ const Irrigation=(()=>{
     const limit=base.heads.length
     const empty=m=>m.heads.filter(h=>!h.incoming.length).length
     const minCoverage=Math.max(95,Math.min(99.4,base.coverage-.35))
-    const maxSingle=Math.max(4,Math.min(7,base.single+2))
+    const maxSingle=Math.max(4,Math.min(!base.marginAllowed&&base.spillLimit===12?10:voids.length?8.5:7,base.single+2))
     const eligible=(s,slack=0)=>s.coverage+slack>=minCoverage&&s.peak<8&&
       s.single<=maxSingle+slack&&s.singleFull<=Math.max(1.25,base.singleFull+.5)+slack
     const fits=O.budget(base.marginReport).allowed
@@ -1101,38 +1124,54 @@ const Irrigation=(()=>{
         const ids=rule.ids.filter(i=>report.perHead[i]<=2).sort((i,j)=>report.perHead[j]-report.perHead[i])
         const keep=new Set(ids.slice(0,3))
         add(Adaptive.constrain(m,p,blocked,fit,.5,keep),null,false)
+        if(m===first&&ids.length>3){
+          // A shorter adjustment can cost an essential neighbour. Also
+          // test keeping the three smallest protrusions unchanged.
+          add(Adaptive.constrain(m,p,blocked,fit,.5,new Set(ids.slice(-3))),null,false)
+        }
         return
       }
       const plan={...m,heads:m.heads.map(h=>({...h}))}
       Object.assign(plan,auditLinks(plan))
+      if(plan.round&&plan.heads.some(h=>h.arc!==360&&!h.incoming.some(j=>plan.heads[j].arc===360)))return
       if(plan.near>base.near||plan.unpaired>base.unpaired||plan.missing>base.missing||empty(plan)>empty(base))return
       if(plan.links.length&&plan.broken.length===plan.links.length&&base.links.length>base.broken.length)return
       const rate=s=>6*(100-s.coverage)+.95*s.single+.65*s.singleFull+.09*s.excess+
         .38*100*s.spill/s.area+2.2*report.peak+.32*rule.ids.length+.66*plan.neither+.1*plan.broken.length
       options.push({plan,score:rate(pre),rate})
     }
-    if(!fits&&!first.round){
+    if(!fits){
       add(Adaptive.constrain(first,p,blocked,fit,.5))
       add(first)
     }
     for(const v of seeds)add(v.m,v.pre,v.expand)
     options.sort((a,b)=>a.plan.heads.length-b.plan.heads.length||a.score-b.score)
     let chosen=null,value=Infinity
-    for(const {plan,rate} of options.slice(0,16)){
+    const maxGaps=Centres.count(base)
+    let movedTrials=0
+    for(const {plan,rate} of options.slice(0,20)){
       if(chosen&&plan.heads.length>chosen.heads.length)break
       const s=sample(p,voids,plan.heads,true,true)
       if(!eligible(s)||!O.budget(s.marginReport).allowed)continue
+      let candidate=plan
+      if(Centres.count(plan)>maxGaps){
+        if(movedTrials++>=5)continue
+        candidate=Centres.improve(p,voids,blocked,plan,s,base.spillLimit,true,fit,sample,auditLinks)
+        if(Centres.count(candidate)>maxGaps)continue
+      }
       const cost=rate(s)
-      if(cost<value){chosen=plan;value=cost}
+      if(cost<value){chosen=candidate;value=cost}
     }
     return chosen||first
   }
-  function design(poly,exclusions=[],opt={}){
+  function design(poly,exclusions=[],opt={},reversePass=false,guide=0){
     for(const p of [poly,...exclusions.map(s=>s.poly)]){
       const error=G.validate(p)
       if(error)throw Error(error)
     }
-    const {poly:p,a,toLocal,toWorld}=G.frame(poly)
+    const frame=G.frame(poly,guide)
+    if(!frame)return null
+    const {poly:p,a,toLocal,toWorld}=frame
     const holes=exclusions.map(s=>{
       const ring=s.poly.map(toLocal)
       return {...s,poly:area(ring)<0?ring:ring.reverse()}
@@ -1151,7 +1190,265 @@ const Irrigation=(()=>{
     const seeds=[]
     function results(first,adaptive=false){
       const settle=m=>finish(m,p,voids,blocked,convex,a,toWorld,spillLimit)
-      const regular=settle(first)
+      function simplify(m,stats,budget){
+        return Centres.prune(m,stats,budget,auditLinks,function*(draft){
+          const s=settle(draft)
+          yield {m:draft,s}
+          if(s.coverage<Math.max(95,stats.coverage-2)||s.single>12)return
+          const v=Tune.improve(p,voids,blocked,draft,spillLimit,budget,fit,sample,auditLinks,s,true)
+          if(v!==draft)yield {m:v,s:settle(v)}
+        })
+      }
+      const baseline=settle(first)
+      let tuned=opt.lessSpill&&!first.round?first:Tune.improve(p,voids,blocked,first,spillLimit,false,fit,sample,auditLinks,baseline)
+      if(first.round&&opt.lessSpill){
+        const lighter=roundLayout(p,shape,blocked,true,spillLimit)
+        const a=tuned===first?baseline:sample(p,voids,tuned.heads,true)
+        const b=sample(p,voids,lighter.heads,true)
+        if(b.dry<=a.dry+E&&b.spill<a.spill-E&&lighter.broken.length<=tuned.broken.length)tuned=lighter
+      }
+      let regular=tuned===first?baseline:settle(tuned)
+      if(!opt.lessSpill&&!regular.within){
+        const trim=Tune.trim(p,voids,tuned,regular,spillLimit,auditLinks)
+        if(trim!==tuned){tuned=trim;regular=settle(trim)}
+      }
+      if(!opt.lessSpill&&regular.within&&regular.coverage<99.25){
+        const filled=Tune.fill(p,voids,blocked,tuned,regular,spillLimit,false,sample,auditLinks)
+        if(filled!==tuned){tuned=filled;regular=settle(filled)}
+      }
+      const checkedForDry=tuned
+      let reference=baseline
+      const missing=m=>m.heads.filter(h=>!h.incoming.length).length
+      // Only reopen a layout that still has a measurable problem. A
+      // short connector with opposing strips can legitimately have no
+      // return spray. Pinned tips and traced bends must stay in place.
+      if(!opt.lessSpill&&!first.round&&regular.area>0&&
+        (!regular.within||regular.bad||regular.circleGaps||regular.coverage<98.1||regular.single>7&&!regular.marginAllowed||regular.heads.some(h=>!h.box&&!h.incoming.length)||
+          regular.heads.filter(h=>h.tip&&!h.incoming.length).length>=2)&&
+        (!first.heads.some(h=>h.bend)||!first.heads.some(h=>h.role!=='Внутри'&&h.originalArc>=270-E)||regular.single>8||regular.bad)){
+        const pinned=first.heads.filter(h=>h.tip)
+        const rank=m=>14*(100-m.coverage)+1.4*m.single+1.6*m.singleFull+.13*m.excess+
+          m.heads.length*2.35+26*missing(m)+1.5*m.unpaired+1.6*m.neither+.38*m.broken.length+
+          13*Math.max(0,m.marginReport.peak-.48)+.45*100*m.spill/m.area+2*m.deficit
+        const options=Repair.search(p,voids,blocked,first,baseline,variants,{fit,stripHead,sample,audit:auditLinks,limit:spillLimit})
+        let recovery=null,score=Infinity,trims=0
+        for(const m of options){
+          if(pinned.some(h=>!m.heads.some(g=>g.sku===h.sku&&dist(g.p,h.p)<E)))continue
+          const s=settle(m)
+          let trial=(!s.within||missing(s)||s.single>4)&&s.spill<.095*s.area?
+            Tune.improve(p,voids,blocked,m,spillLimit,false,fit,sample,auditLinks,s):m
+          let out=trial===m?s:settle(trial)
+          if(!recovery&&!regular.within&&!out.within&&!out.bad&&out.coverage>=95&&
+             out.spill<=.075*out.area&&!missing(out)&&trims<4){
+            const shorter=Tune.trim(p,voids,trial,out,spillLimit,auditLinks,true)
+            if(shorter!==trial){trial=shorter;out=settle(trial)}
+            trims++
+          }
+          if(wantBudget)seeds.push({m:trial})
+          if(!out.within||out.bad||missing(out)>missing(regular)||out.peak>=8||
+             out.coverage<Math.min(99.5,regular.coverage-.4)||out.single>Math.max(7,regular.single+1)||
+             out.near>regular.near||out.marginReport.peak>Math.max(1.05,regular.marginReport.peak+E))continue
+          const fillsDry=regular.coverage<98.1&&out.coverage>regular.coverage+1.5&&
+            out.single<=regular.single+1&&out.neither<=regular.neither+4&&out.circleGaps<=regular.circleGaps&&
+            out.heads.length<=Math.ceil(regular.heads.length*1.35)
+          const closesRing=regular.circleGaps&&out.circleGaps<regular.circleGaps&&
+            out.single<=Math.max(4,regular.single+1.5)&&out.neither<=regular.neither+3&&out.preferred>=regular.preferred-9&&
+            out.heads.length<=Math.ceil(regular.heads.length*1.25)
+          if(regular.within&&!fillsDry&&!closesRing&&!regular.bad&&missing(out)>=missing(regular)&&
+            !(regular.single>7&&!regular.marginAllowed&&out.single<regular.single-2&&out.marginAllowed&&
+              out.heads.length<=regular.heads.length*1.35&&out.circleGaps<=regular.circleGaps))continue
+          const cost=rank(out)
+          if(cost<score){recovery={trial,out};score=cost}
+        }
+        // A more complete perimeter may have the right neighbours but
+        // spread too far outside the drawing. Try shorter throws and
+        // narrower sectors together before reporting an unresolved case.
+        if(!recovery&&(!regular.within||regular.single>7&&!regular.marginAllowed)&&!pinned.length&&regular.area>.05&&p.length>=5){
+          for(const m of options.filter(v=>!v.bad&&!v.unpaired&&!missing(v)&&v.heads.length<=28).slice(0,4)){
+            for(const cap of [.48,.38,.30,.24]){
+              let v=Adaptive.constrain(m,p,blocked,fit,cap)
+              if(!v)continue
+              Object.assign(v,auditLinks(v))
+              if(missing(v)||v.near>regular.near||Centres.count(v)>regular.circleGaps)continue
+              let out=settle(v)
+              if(!out.within){
+                const trimmed=Tune.trim(p,voids,v,out,spillLimit,auditLinks)
+                if(trimmed!==v){v=trimmed;out=settle(v)}
+              }
+              if(!out.within||out.peak>=8||out.single>Math.max(7,regular.single+1)||
+                out.coverage<Math.max(95,Math.min(99,regular.coverage-.4))||
+                out.marginReport.peak>Math.max(.82,regular.marginReport.peak+E))continue
+              if(regular.within&&(!out.marginAllowed||out.single>regular.single-2||out.heads.length>Math.ceil(regular.heads.length*1.35)))continue
+              const cost=rank(out)
+              if(cost<score){recovery={trial:v,out};score=cost}
+            }
+          }
+        }
+        if(recovery){
+          seeds.push({m:first})
+          first=tuned=recovery.trial
+          reference=regular=recovery.out
+        }
+      }
+      if(!opt.lessSpill&&missing(tuned)&&!tuned.bad&&regular.area>.05){
+        const fed=Tune.feed(p,voids,blocked,tuned,regular,spillLimit,false,fit,stripHead,sample,auditLinks)
+        if(fed!==tuned){tuned=fed;regular=settle(tuned)}
+        if(missing(tuned)){
+          if(wantBudget){
+            const shorter=Tune.feed(p,voids,blocked,tuned,regular,spillLimit,true,fit,stripHead,sample,auditLinks)
+            if(shorter!==tuned&&!missing(shorter))seeds.push({m:shorter})
+          }
+          const back=Rows.returnSpray(p,voids,blocked,tuned,regular,fit,stripHead,sample,auditLinks)
+          if(back!==tuned){
+            const b=settle(back)
+            tuned=Tune.improve(p,voids,blocked,back,spillLimit,false,fit,sample,auditLinks,b)
+            regular=tuned===back?b:settle(tuned)
+          }
+        }
+        if(missing(tuned)&&regular.within&&tuned.heads.some(h=>h.tip)){
+          const options=variants.filter(v=>!v.m.bad&&!v.m.flags.length&&!missing(v.m)&&!v.m.near&&
+            v.m.heads.length<=regular.heads.length*1.4&&v.pre.coverage>=98.5&&v.pre.spill<=.055*v.pre.area&&
+            v.m.heads[0]?.series===tuned.heads[0].series&&tuned.heads.filter(h=>h.tip).every(h=>
+              v.m.heads.some(g=>g.sku===h.sku&&dist(g.p,h.p)<E)))
+          for(const {m} of options.slice(0,6)){
+            const d=settle(m)
+            if(!d.within||d.single>Math.max(regular.single+1,4)||d.coverage<Math.min(99,regular.coverage-.4)||
+              d.peak>=8||d.unpaired>regular.unpaired||d.marginReport.peak>Math.max(.82,regular.marginReport.peak+E))continue
+            tuned=m;regular=d;break
+          }
+        }
+        if(tuned!==first){
+          if(wantBudget)seeds.push({m:first})
+          first=tuned;reference=regular
+        }
+      }
+      // Re-evaluate the positions of full-circle sprinklers. The early
+      // pass looks at reachable neighbours and exclusion clearance. A
+      // larger throw is never counted until the final geometry is checked.
+      if(!opt.lessSpill&&!first.round&&Centres.incomplete(tuned)&&!regular.bad&&regular.area>.05){
+        const moved=Centres.improve(p,voids,blocked,tuned,regular,spillLimit,false,fit,sample,auditLinks)
+        if(moved!==tuned){tuned=moved;regular=settle(tuned)}
+        if(Centres.count(tuned)){
+          const simpler=simplify(tuned,regular,false)
+          if(simpler!==tuned){tuned=simpler;regular=settle(tuned)}
+        }
+        if(Centres.incomplete(tuned)){
+          const v=Centres.complete(p,voids,blocked,tuned,regular,false,fit,auditLinks,Tune.trim,settle)
+          if(v!==tuned){tuned=v;regular=settle(v)}
+        }
+        if(Centres.count(tuned)){
+          const pins=tuned.heads.filter(h=>h.tip)
+          const rank=m=>14*(100-m.coverage)+1.2*m.single+1.6*m.singleFull+.13*m.excess+
+            2.3*m.heads.length+1.4*m.neither+.38*m.broken.length+13*Math.max(0,m.marginReport.peak-.48)+
+            .45*100*m.spill/m.area+2*m.deficit+5*Centres.count(m)
+          const fallback=variants.filter(v=>!v.m.bad&&!v.m.flags.length&&v.m.heads.length<=regular.heads.length*1.25&&
+            v.m.near<=regular.near&&v.m.unpaired<=regular.unpaired&&v.m.missing<=regular.missing&&
+            v.m.heads[0]?.series===tuned.heads[0]?.series&&missing(v.m)<=missing(regular)&&
+            v.pre.coverage>=97&&v.pre.single<=Math.max(6,regular.single+1)&&v.pre.spill<=.064*v.pre.area&&
+            Centres.count(v.m)<Centres.count(tuned)&&pins.every(h=>v.m.heads.some(g=>g.sku===h.sku&&dist(g.p,h.p)<E)))
+          for(const {m} of fallback.slice(0,5)){
+            const alt=settle(m)
+            const v=Tune.improve(p,voids,blocked,m,spillLimit,false,fit,sample,auditLinks,alt)
+            const d=v===m?alt:settle(v)
+            if(!d.within||d.single>Math.max(5,regular.single+.75)||d.coverage<Math.min(99,regular.coverage-.4)||
+              d.peak>=8||d.marginReport.peak>Math.max(.82,regular.marginReport.peak+E)||
+              d.neither>regular.neither+1||rank(d)>=rank(regular)-.1)continue
+            tuned=v;regular=d
+          }
+        }
+        if(first!==tuned){
+          if(wantBudget)seeds.push({m:first})
+          first=tuned;reference=regular
+        }
+      }
+      if(!opt.lessSpill&&regular.within){
+        const compact=Rows.reduce(p,voids,blocked,tuned,regular,false,fit,sample,auditLinks)
+        if(compact!==tuned){
+          if(wantBudget)seeds.push({m:first})
+          first=tuned=compact
+          reference=regular=settle(compact)
+        }
+      }
+      // Probe the opposite sweep only when the first one leaves a dry
+      // station or a full-circle shortfall. Mirror the actual footprints
+      // back, swap handed nozzles, then measure in this lawn's own frame.
+      if(!reversePass&&!opt.lessSpill&&!first.round&&regular.area>.05&&p.length<=40&&
+          regular.heads.length<=42&&(missing(regular)||regular.circleGaps||!regular.within||regular.bad)){
+        const flip=([x,y])=>[x,-y]
+        const other=design(p.map(flip),holes.map(h=>({...h,poly:h.poly.map(flip)})),{allowPaths:opt.allowPaths},true)
+        if(other.within&&!other.bad&&other.heads.length&&other.heads.length<=Math.max(regular.heads.length+4,regular.heads.length*1.35)){
+          const reverseHead=h=>{
+            const g={...h,p:flip(h.p),start:mod(-h.start-h.arc)}
+            if(h.originalStart!=null)g.originalStart=mod(-h.originalStart-h.originalArc)
+            if(h.box){
+              g.box=h.box.map(flip)
+              if(!h.sku.includes('SS-530')){
+                const row=C.stripModel(h.series,h.sku.includes('LCS')?'RCS-515':'LCS-515')
+                g.sku=row.sku;g.name=row.name;g.flow=row.flow
+              }
+            }
+            return g
+          }
+          const m={heads:other.heads.map(reverseHead),links:other.links,bad:0,style:other.style,flags:other.flags}
+          Object.assign(m,auditLinks(m))
+          if(m.heads.every(h=>contains(h.p,p)&&!blocked.some(v=>intersects(h,v)))&&
+             tuned.heads.filter(h=>h.tip).every(h=>m.heads.some(g=>g.sku===h.sku&&dist(g.p,h.p)<.001))){
+            const d=settle(m)
+            const quality=x=>18*(100-x.coverage)+1.55*x.single+1.6*x.singleFull+.13*x.excess+
+              2.1*x.heads.length+1.4*x.neither+.38*x.broken.length+13*Math.max(0,x.marginReport.peak-.48)+
+              .45*100*x.spill/x.area+2*x.deficit+5*Centres.count(x)+25*missing(x)
+            if(d.within&&!d.bad&&d.near<=regular.near&&d.missing<=regular.missing&&missing(d)<=missing(regular)&&
+              d.neither<=regular.neither+1&&d.broken.length<=regular.broken.length+2&&
+              d.coverage>=Math.min(99,regular.coverage-.4)&&d.single<=Math.max(6,regular.single+1)&&
+              d.peak<=Math.max(7,regular.peak)&&d.circleGaps<=regular.circleGaps&&
+              d.marginReport.peak<=Math.max(.82,regular.marginReport.peak+E)&&
+              (!regular.within||regular.bad||missing(d)<missing(regular)||quality(d)<quality(regular)-.1)){
+              if(wantBudget)seeds.push({m:first})
+              first=tuned=m
+              reference=regular=d
+            }
+          }
+        }
+      }
+      // A tiny change in one vertex can swap two long sides. Try
+      // another sweep before accepting an unresolved 360° or an
+      // unnecessarily dense grid around a dry island. Recheck the
+      // physical heads and their links in the original coordinate frame.
+      const crowded=voids.length&&tuned.heads.length>=20&&regular.preferred<72
+      if(!reversePass&&!opt.lessSpill&&!first.round&&!regular.bad&&regular.area>.05&&
+          p.length>4&&p.length<=40&&regular.heads.length<=42&&(regular.circleGaps||crowded)){
+        const before=regular
+        const quality=s=>17*(100-s.coverage)+1.55*s.single+.18*s.excess+1.6*s.singleFull+
+          2.45*s.heads.length+1.4*s.neither+.38*s.broken.length+13*Math.max(0,s.marginReport.peak-.48)+
+          .45*100*s.spill/s.area+2*s.deficit+23*s.circleGaps+3*s.unpaired
+        const pins=tuned.heads.filter(h=>h.tip)
+        for(let g=1;g<=3;g++){
+          const alt=design(p,holes,{allowPaths:opt.allowPaths},true,g)
+          if(!alt)break
+          if(!alt.within||alt.bad||missing(alt)||alt.near>before.near||alt.unpaired>before.unpaired||
+            alt.flags.length||alt.heads[0]?.series!==before.heads[0]?.series||!alt.heads.length||
+            alt.heads.length>Math.ceil(before.heads.length*(before.circleGaps?1.5:1))||
+            alt.heads.some(h=>!contains(h.p,p)||blocked.some(q=>intersects(h,q)))||
+            pins.some(h=>!alt.heads.some(t=>t.sku===h.sku&&dist(t.p,h.p)<.001)))continue
+          const m={heads:alt.heads.map(h=>({...h})),links:alt.links,bad:0,style:alt.style,flags:alt.flags}
+          Object.assign(m,auditLinks(m))
+          const s=settle(m)
+          if(wantBudget)seeds.push({m})
+          if(!s.within||missing(s)||s.circleGaps||s.coverage<Math.max(95,before.coverage-.4)||
+            s.single>Math.max(4,before.single+1)||s.preferred<before.preferred-3||s.peak>=8||
+            s.marginReport.peak>Math.max(1.45,before.marginReport.peak)+E||s.neither>before.neither+4||
+            !before.circleGaps&&(s.heads.length>=before.heads.length||s.preferred<before.preferred+5)||
+            !regular.circleGaps&&quality(s)>=quality(regular)-.1)continue
+          if(wantBudget)seeds.push({m:first})
+          first=tuned=m
+          regular=reference=s
+          if(!crowded&&s.marginAllowed)break
+        }
+      }
+      if(!opt.lessSpill&&regular.within&&regular.coverage<99.25&&tuned!==checkedForDry){
+        const filled=Tune.fill(p,voids,blocked,tuned,regular,spillLimit,false,sample,auditLinks)
+        if(filled!==tuned){tuned=filled;regular=settle(filled)}
+      }
       if(!wantBudget)return regular
       if(!first.round&&regular.heads.length){
         const smaller=variants.filter(v=>!v.m.bad&&v.m.heads.length>0&&v.m.heads.length<=regular.heads.length&&
@@ -1160,8 +1457,65 @@ const Irrigation=(()=>{
         for(const v of smaller.slice(0,26))seeds.push({m:v.m,pre:v.pre,expand:false})
         if(adaptive)Adaptive.layouts(p,ends,blocked,broad,fit,stripHead,m=>seeds.push({m}),regular.heads.length)
       }
-      const chosen=regular.heads.length?economical(p,voids,blocked,regular,first,seeds):first
-      const budget=chosen===first?{...regular}:settle(chosen)
+      const chosen=regular.heads.length?economical(p,voids,blocked,reference,first,seeds):first
+      const improved=chosen===first||opt.lessSpill?chosen:Tune.improve(p,voids,blocked,chosen,spillLimit,true,fit,sample,auditLinks)
+      let budget=improved===first?{...regular}:settle(improved)
+      let configured=improved===first?tuned:improved
+      if(!opt.lessSpill&&missing(configured)){
+        const fed=Tune.feed(p,voids,blocked,configured,budget,spillLimit,true,fit,stripHead,sample,auditLinks)
+        if(fed!==configured){configured=fed;budget=settle(fed)}
+      }
+      if(!opt.lessSpill&&!configured.round&&Centres.incomplete(configured)){
+        const moved=Centres.improve(p,voids,blocked,configured,budget,spillLimit,true,fit,sample,auditLinks)
+        if(moved!==configured){configured=moved;budget=settle(moved)}
+        const simpler=simplify(configured,budget,true)
+        if(simpler!==configured){configured=simpler;budget=settle(simpler)}
+        const v=Centres.complete(p,voids,blocked,configured,budget,true,fit,auditLinks,Tune.trim,settle)
+        if(v!==configured){configured=v;budget=settle(v)}
+      }
+      if(!opt.lessSpill&&budget.marginAllowed&&budget.coverage>=95){
+        const compact=Rows.reduce(p,voids,blocked,configured,budget,true,fit,sample,auditLinks)
+        if(compact!==configured){configured=compact;budget=settle(compact)}
+      }
+      // When the source plan already has a large singly-watered patch,
+      // the normal economy search rejects it before trying the distance
+      // rule. Retain up to three large protrusions and test actual trimmed
+      // alternatives. They must improve or preserve the source coverage.
+      if(!opt.lessSpill&&budget.area>.05&&!budget.marginAllowed&&tuned.heads.length<=48){
+        const ids=regular.beyond.slice().filter(i=>regular.marginReport.perHead[i]<=2+E)
+          .sort((i,j)=>regular.marginReport.perHead[j]-regular.marginReport.perHead[i])
+        let score=Infinity
+        // With four or five candidates the shallowest overrun is not
+        // necessarily the safest one to cut. Test all triples.
+        const groups=[ids.slice(0,3),[]]
+        if(ids.length===4||ids.length===5){
+          for(let k=3;k<ids.length;k++)for(let j=1;j<k;j++)
+            for(let i=0;i<j;i++)groups.push([ids[i],ids[j],ids[k]])
+        }else if(ids.length>5)groups.push(ids.slice(-3))
+        for(const keep of groups){
+          const m=Adaptive.constrain(tuned,p,blocked,fit,.5,new Set(keep),true)
+          if(!m)continue
+          Object.assign(m,auditLinks(m))
+          if(missing(m)>missing(tuned)||m.near>tuned.near||m.bad)continue
+          const d=settle(m)
+          if(!d.marginAllowed)continue
+          const trial=Tune.improve(p,voids,blocked,m,spillLimit,true,fit,sample,auditLinks,d,true)
+          for(const s of trial===m?[d]:[d,settle(trial)]){
+            if(!s.marginAllowed||s.coverage<Math.max(95,regular.coverage-.1)||s.single>Math.max(regular.single+.5,4)||
+              s.singleFull>regular.singleFull+.15||s.circleGaps>regular.circleGaps||s.peak>Math.max(7,regular.peak)||
+              s.peak>=8||s.hot>regular.hot+E||s.neither>regular.neither+Number(s.broken.length<=regular.broken.length)||s.broken.length>regular.broken.length+1)continue
+            const cost=14*(100-s.coverage)+1.5*s.single+.2*s.excess+.4*s.spill*100/s.area+s.broken.length
+            if(cost<score){score=cost;budget=s;configured=s===d?m:trial}
+          }
+        }
+      }
+      if(!opt.lessSpill&&budget.marginAllowed&&budget.coverage<99.25){
+        const filled=Tune.fill(p,voids,blocked,configured,budget,spillLimit,true,sample,auditLinks)
+        if(filled!==configured){configured=filled;budget=settle(filled)}
+      }
+      if(configured!==tuned&&regular.marginAllowed&&regular.within&&
+        (!budget.marginAllowed||Centres.count(budget)>Centres.count(regular)||budget.heads.filter(h=>!h.incoming.length).length>regular.heads.filter(h=>!h.incoming.length).length||
+        budget.coverage<Math.min(99,regular.coverage-.35)))budget={...regular}
       budget.budget=true
       budget.saved=regular.heads.length-budget.heads.length
       budget.warnings=budget.warnings.filter(w=>!w.startsWith('За границей поливается больше'))
@@ -1186,13 +1540,19 @@ const Irrigation=(()=>{
     const extent=Math.max(r-l,b-t)
     if(extent>400||Math.abs(area(p))>18000)throw Error('Проверьте масштаб. Разделите крупный газон на части до 400 м и 1,8 га.')
     if(shape){
-      const rounded=roundLayout(p,shape,blocked,opt.lessSpill,spillLimit)
+      const rounded=roundLayout(p,shape,blocked,false,spillLimit)
       if(rounded)return results(rounded)
     }
     const width=minWidth(p)
     const broad=width>=18.2-E&&area(p)>=320
     const wide=broad||width>11+E&&extent>=18&&area(p)>=extent*11
-    const limbPair=!convex&&!voids.length&&p.length>4?limb(p,blocked):null
+    const limbs=[]
+    if(!convex&&!voids.length&&p.length>4){
+      const simple=limb(p,blocked),aligned=limb(p,blocked,true)
+      if(simple)limbs.push(simple)
+      if(aligned&&(!simple||aligned.rest.length!==simple.rest.length||aligned.head.heads.length!==simple.head.heads.length))
+        limbs.push(aligned)
+    }
     const levels=convex?[10.7,9.1,6.7,6.1,5.8,4.5,4.1,3.0]:[10.7,9.1,8.65,8.1,7.65,7,6.7,6.1,5.8,5.3,4.75,4.5,4.1,3.75,3.35,3.0]
     if(Math.min(r-l,b-t)<=3.2||!convex&&Math.abs(area(p))<170)levels.push(2.6,2.25,2.05)
     if(!band||bestScore>45||band.flags.length||band.heads.some(h=>h.width>width*1.05)){
@@ -1230,8 +1590,7 @@ const Irrigation=(()=>{
           const moved=balance(candidates[0],p,voids,target*.95)
           if(moved)candidates.push(moved)
         }
-        if(limbPair){
-          const {rest,head}=limbPair
+        for(const {rest,head} of limbs){
           for(let ring of [rest,simplify(rest,.6),simplify(rest,1.1),simplify(rest,1.6)]){
             const sub=irregular(ring,[],target,rest)
             if(inLawn(sub,p,voids)){
@@ -1260,6 +1619,11 @@ const Irrigation=(()=>{
       }
     }
     if(!convex&&!voids.length)multipart(p,blocked,consider)
+    if(!voids.length&&axes&&p.length===8){
+      const parts=Parts.partitions(p)
+      Taper.wings(parts,blocked,consider,{stripHead,quad,nozzles,edgeDistances,join})
+      Taper.bridge(parts,blocked,consider,{quad,strip,stripHead,fit,nozzles,edgeDistances,sample,audit:auditLinks})
+    }
     if(convex&&width<2.5-E)for(const m of stripBanks(p,blocked,'MP'))if(m.partial&&!m.bridge)consider(m)
     // Refit a short list of distinct arrangements around bends and
     // recesses. A second proposal restores the least extra reach needed
@@ -1397,15 +1761,45 @@ const Irrigation=(()=>{
         }
       }
     }
+    // A long rectangular lawn is different from the tip of a taper.
+    // Two full banks of opposing MP strips reach 3 m between them.
+    // Only try them if ordinary MP sectors miss the area target.
+    if(!band&&convex&&axes&&width>=2.5-E&&width<=3+E&&extent>=2*width-E&&
+       !variants.some(v=>!v.m.bad&&!v.m.missing&&within(v.pre)&&v.off<.03*v.pre.area)){
+      const twin=strip(p,blocked,3.01)
+      if(twin){
+        const s=sample(p,voids,twin.heads,true)
+        if(within(s)&&s.single<6){band=twin;consider(band)}
+      }
+    }
+    // A long taper has room for repeated strip pairs. A short tip
+    // stays under the normal end treatment unless that fails.
+    if(!band&&convex&&!axes&&!variants.some(v=>!v.m.bad&&!v.m.missing&&within(v.pre)&&v.off<.03*v.pre.area)){
+      Taper.layouts(p,blocked,consider,{quad,edgeDistances,fit,stripHead})
+    }
+    // When the span falls between two catalogue ranges, compare a
+    // short throw across the lawn with a longer one along its edge.
+    if(convex&&axes&&width>=3.075-E&&width<=10.7+E&&extent<=1.36*width&&
+       !variants.some(v=>!v.m.bad&&within(v.pre))){
+      const m=quad(p,0,[0,1],1)
+      for(const slack of [0,.03,.06,.12,.19,.28]){
+        const d=width+slack
+        consider(nozzles(m,'MP',blocked,10.7,m.points.map(()=>d)))
+        if(extent-width<.35)consider(nozzles(m,'MP',blocked,width<4.58?4.3:6.4))
+      }
+    }
     // If the whole lawn is too small, compare static solutions with MP
     // first. A long regular strip that already fits remains a strip.
-    const small=width<2.5-E&&extent<=16||width<3.7&&area(p)<=24&&(!axes||p.length>4||width<3.075&&area(p)<12)
+    const small=width<2.5-E&&extent<=16||width<3.7&&area(p)<=24&&(!axes||p.length>4||width<3.075&&extent<6.75)
     // A taper can be wide at one end but too narrow on average for MP.
     // Try a separate spray layout only where the MP candidates struggle.
-    const narrowTaper=!axes&&width<=5&&extent<=15&&area(p)<=36&&area(p)/extent<2.8&&
-      !variants.some(v=>v.pre.coverage>=95&&!v.m.bad&&!v.m.missing&&v.off<.12*v.pre.area)
-    if((small||narrowTaper)&&!variants.some(v=>!v.m.bad&&!v.m.near&&within(v.pre))){
+    const narrowTaper=!axes&&width<=5&&extent<=15&&area(p)<=43&&area(p)/extent<3&&
+      !variants.some(v=>v.pre.coverage>=95&&!v.m.bad&&!v.m.missing&&v.off<.055*v.pre.area)
+    const noReach=convex&&axes&&small&&width>1.5&&width<2.5-E&&extent<6.75&&
+      !variants.some(v=>!v.m.bad&&within(v.pre)&&v.m.heads.every(h=>h.incoming.length))
+    if(noReach||(small||narrowTaper)&&!variants.some(v=>!v.m.bad&&!v.m.near&&within(v.pre))){
       smallLayouts(p,voids,blocked,convex,axes,consider)
+      if(noReach)for(const v of variants)if(v.m.heads.every(h=>!h.incoming.length))v.cost+=20
     }
     // Matched terminal models take priority when viable. Keep other
     // options if either corner would violate a protected area or leave
@@ -1417,13 +1811,21 @@ const Irrigation=(()=>{
           v.m.heads.some(h=>dist(h.p,q)<.001&&(end.w<2-E?h.tip:h.name==='MP-1000'))))
         if(!preferred.length)continue
         const bestOff=Math.min(...preferred.map(v=>v.off))
+        // Two long almost parallel banks can accept strips all the
+        // way. Avoid forcing corner sectors if they flood the entire run.
+        if(convex&&extent>=7&&bestOff>.05*area(p)&&variants.some(v=>v.pre.coverage>=98&&v.off<.02*v.pre.area&&
+          !v.m.bad&&!v.m.near&&v.m.heads.every(h=>h.box&&h.incoming.length)))continue
         if(bestOff>Math.max(.12*area(p),Math.min(...variants.filter(v=>v.pre.coverage>=95&&!v.m.bad).map(v=>v.off))+.04*area(p)))continue
         const keep=new Set(preferred)
+        // Do not discard a return strip when forcing two MP1000s
+        // breaks more pairs and more than doubles the external area.
+        for(const v of variants)if(v.m.turn&&v.pre.coverage>=99&&within(v.pre)&&
+          v.off*2<bestOff&&preferred.every(u=>u.m.broken.length>v.m.broken.length||u.off>.10*u.pre.area))keep.add(v)
         for(let i=variants.length-1;i>=0;i--)if(!keep.has(variants[i])&&variants[i].m.heads[0]?.series==='MP')variants.splice(i,1)
       }
     }
-    // Final decisions near the tolerance boundary use the same fine grid
-    // as the displayed figures. Keep a separate low-spill shortlist.
+    // Use a finer grid to rank the shortlist. Final acceptance is
+    // checked by integrating the true footprint areas in finish().
     if(variants.length){
       const sorted=variants.sort((a,b)=>a.cost-b.cost)
       const shortlist=new Set(sorted.slice(0,7))
@@ -1434,7 +1836,7 @@ const Irrigation=(()=>{
         if(v.fine)return
         v.fine=sample(p,voids,v.m.heads,true)
         v.fine.spillLimit=spillLimit
-        v.final=rating(v.m,v.fine)
+        v.final=rating(v.m,v.fine)+(noReach&&v.m.heads.every(h=>!h.incoming.length)?20:0)
         v.pass=within(v.fine)&&!v.m.bad&&!v.m.flags.length&&!v.m.unpaired&&!v.m.missing&&v.fine.peak<10
       }
       shortlist.forEach(refine)
@@ -1519,6 +1921,11 @@ const Irrigation=(()=>{
   }
   function finish(best,p,voids,blocked,convex,a,toWorld,spillLimit){
     const report=sample(p,voids,best.heads,true,true)
+    // The grid remains useful for rapid search and dry-spot markers.
+    // Recompute the final areas from line and arc intersections, including
+    // the union of exclusions. A fractional pixel cannot decide acceptance.
+    Object.assign(report,Accurate.sections(p,voids,best.heads))
+    if(!report.dry)report.dots=[]
     const far=report.marginReport.point
     const allowance=O.budget(report.marginReport)
     report.marginAllowed=allowance.allowed
@@ -1532,6 +1939,8 @@ const Irrigation=(()=>{
     if(best.stripMissing)warnings.add('До части полосовых сопел не доходит вода от соседей. Проверьте эти позиции на плане.')
     if(best.heads.some(h=>!h.box&&h.arc>=30&&h.arc<=60&&!h.incoming.length))warnings.add('В острый угол не попадает вода от соседей. Проверьте край газона.')
     if(best.missing)warnings.add('Без входящего полива — '+best.missing+'.')
+    report.circleGaps=Centres.count(best)
+    if(report.circleGaps)warnings.add('Круговые дождеватели не достают до части соседей. Проверьте направления на плане.')
     if(best.largeGaps)warnings.add('Проверьте пары с недолётом больше 5% или соседом вне сектора. Таких пар — '+best.largeGaps+'.')
     if(best.near)warnings.add('Проверьте слишком близкие пары — '+best.near+'.')
     if(best.unpaired)warnings.add('Недостаточно соседей у '+best.unpaired+' позиций.')
@@ -1545,6 +1954,7 @@ const Irrigation=(()=>{
     if(report.area<.05)warnings.add('Газон исключён полностью или слишком мал.')
     if(best.heads.some(h=>blocked.some(v=>intersects(h,v))))throw Error('Есть пересечение с защищённой областью.')
     const world=(h,i)=>({...h,overrun:report.marginReport.perHead[i],p:toWorld(h.p),start:mod(h.start+a),box:h.box?.map(toWorld),
+      originalStart:h.originalStart==null?undefined:mod(h.originalStart+a),
       closest:best.heads.reduce((v,g)=>g===h?v:Math.min(v,dist(h.p,g.p)),Infinity)})
     return {...best,...report,dots:report.dots.map(toWorld),heads:best.heads.map(world),warnings:[...warnings]}
   }

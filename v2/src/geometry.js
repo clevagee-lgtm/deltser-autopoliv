@@ -11,17 +11,19 @@ const Geo = (() => {
   const area=p=>p.reduce((a,b,i)=>a+cross(b,next(p,i)),0)*.5
   const bounds=p=>[Math.min(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[0])),Math.max(...p.map(q=>q[1]))]
   function dseg(q,a,b){
-    let v=sub(b,a)
-    return dist(q,lerp(a,b,Math.min(1,Math.max(0,dot(sub(q,a),v)/(dot(v,v)||1)))))
+    const x=b[0]-a[0],y=b[1]-a[1],u=q[0]-a[0],v=q[1]-a[1]
+    const t=Math.min(1,Math.max(0,(x*u+y*v)/(x*x+y*y||1)))
+    return Math.hypot(u-x*t,v-y*t)
   }
-  function inside([x,y],p){
+  function insideXY(x,y,p){
     let yes=false
     for(let i=0,j=p.length-1;i<p.length;j=i++){
-      let [a,b]=p[i],[c,d]=p[j]
-      if((b>y)!=(d>y)&&x<(c-a)*(y-b)/(d-b)+a)yes=!yes
+      const b=p[i][1],d=p[j][1]
+      if((b>y)!==(d>y)&&x<(p[j][0]-p[i][0])*(y-b)/(d-b)+p[i][0])yes=!yes
     }
     return yes
   }
+  const inside=(q,p)=>insideXY(q[0],q[1],p)
   const boundary=(q,p)=>p.some((a,i)=>dseg(q,a,next(p,i))<E)
   const contains=(q,p)=>inside(q,p)||boundary(q,p)
   const strict=(q,p)=>inside(q,p)&&!boundary(q,p)
@@ -45,15 +47,30 @@ const Geo = (() => {
     return ''
   }
   // A coordinate system attached to the site, with a consistent winding order.
-  function frame(poly){
+  function frame(poly,guide=0){
     const t=area(poly)>0?poly.slice():poly.slice().reverse()
     for(let i=t.length-1;i>=0&&t.length>3;i--){
-      if(dseg(t[i],t[(i+t.length-1)%t.length],next(t,i))<.012)t.splice(i,1)
+      // Only remove truly collinear clicks. A centimetre-sized curve
+      // still defines a real mounting boundary for an edge sprinkler.
+      if(dseg(t[i],t[(i+t.length-1)%t.length],next(t,i))<E*.1)t.splice(i,1)
     }
     const lens=t.map((q,i)=>dist(q,next(t,i)))
     const signature=i=>t.map((q,k)=>Math.round(lens[(i+k)%t.length]*1e6)).map(n=>String(n).padStart(13,'0')).join(',')
     let i=0
     for(let k=1;k<t.length;k++)if(signature(k)>signature(i))i=k
+    // When the two longest sides are almost equal, tracing noise can
+    // change the frame. A fallback can test another actual edge without
+    // rounding, straightening or replacing the user's boundary.
+    if(guide){
+      const base=angle(t[i],next(t,i)),dirs=[]
+      for(let k=1;k<t.length;k++){
+        const j=(i+k)%t.length,b=angle(t[j],next(t,j))
+        if(Math.abs(Math.sin((b-base)*rad))>.45)dirs.push({j,k,d:lens[j]})
+      }
+      dirs.sort((a,b)=>b.d-a.d||a.k-b.k)
+      if(!dirs[guide-1])return null
+      i=dirs[guide-1].j
+    }
     const ordered=t.slice(i).concat(t.slice(0,i)), origin=ordered[0]
     const a=angle(origin,ordered[1])
     const toLocal=q=>rot(sub(q,origin),-a*rad).map(x=>Math.round(x*1e9)/1e9)
@@ -112,6 +129,6 @@ const Geo = (() => {
     }
     return false
   }
-  return {E,rad,mod,dist,lerp,angle,next,area,bounds,inside,contains,strict,boundary,crossing,validate,frame,sector,intersects,overlap,dseg,rot,sub,add,mul}
+  return {E,rad,mod,dist,lerp,angle,next,area,bounds,inside,insideXY,contains,strict,boundary,cross,crossing,validate,frame,sector,intersects,overlap,dseg,rot,sub,add,mul}
 })()
 if(typeof module!=='undefined')module.exports=Geo

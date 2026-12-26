@@ -28,7 +28,7 @@ const Overrun=(()=>{
       let depth=0
       function test(x,y){
         const d=nearest(x,y)
-        if(d<=depth+1e-8||G.inside([x,y],p))return
+        if(d<=depth+1e-8||G.insideXY(x,y,p))return
         depth=d
         if(d<=peak)return
         peak=d;point={id}

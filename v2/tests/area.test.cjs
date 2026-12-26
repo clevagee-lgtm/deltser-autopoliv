@@ -1,0 +1,80 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const G=require('../src/geometry'),{sections}=require('../src/area'),I=require('../src/engine')
+const rect=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]
+const circle=(x,y,r,arc=360,start=0)=>({p:[x,y],r,arc,start})
+const near=(a,b,tol=1e-7)=>assert.ok(Math.abs(a-b)<tol,a+' ≠ '+b)
+
+test('segment integrals recover all sector areas under rotation and across 0°',()=>{
+  const p=rect(-5,-5,10,10)
+  for(const a of [5,45,90,120,180,210,270,330,359.5,360])for(const start of [0,27,90,199,269.999,310]){
+    const s=sections(p,[],[circle(.3,-.4,3.8,a,start)])
+    const v=Math.PI*3.8**2*a/360
+    near(s.area,100)
+    near(s.dry,100-v)
+    near(s.single,v)
+    near(s.coverage,v)
+    near(s.spill,0)
+    near(s.singleFull,a===360?v:0)
+  }
+})
+test('overlapping circles count a lens once in the union and twice on the coverage map',()=>{
+  const p=rect(-5,-5,10,10)
+  for(const a of [0,.5,1.3,Math.PI/2,2.1,3.12]){
+    const [x,y]=G.rot([1,0],a)
+    const s=sections(p,[],[circle(x,y,2),circle(-x,-y,2)])
+    const lens=8*Math.PI/3-2*Math.sqrt(3)
+    near(s.preferred,lens)
+    near(s.dry,100-8*Math.PI+lens)
+    near(s.single,8*Math.PI-2*lens)
+    near(s.overlap,lens)
+    near(s.singleFull,s.single)
+  }
+})
+test('coincident arcs, edge tangent, multiple identical sprays and a strip across a circle',()=>{
+  const p=rect(0,0,10,10),north=circle(5,0,2)
+  const s=sections(p,[],Array(9).fill(north))
+  near(s.spill,2*Math.PI)
+  near(s.excess,2*Math.PI)
+  near(s.hot,2*Math.PI)
+  assert.equal(s.peak,9)
+  const t=sections(p,[],[circle(5,5,5),{box:rect(5,0,5,10)}])
+  near(t.dry,50-12.5*Math.PI)
+  near(t.preferred,12.5*Math.PI)
+  near(t.spill,0)
+  near(t.singleFull,12.5*Math.PI)
+  const u=sections(p,[],[circle(5,5,5,180,45),circle(5,5,5,180,225)])
+  near(u.overlap,0)
+  near(u.coverage,25*Math.PI)
+  near(u.singleFull,0)
+})
+test('overlapping exclusions are counted as a union on an oblique lawn',()=>{
+  for(const angle of [0,.1,.78,1.24,2.71]){
+    const move=q=>G.add([35,62],G.rot(q,angle))
+    const p=rect(0,0,10,10).map(move)
+    const holes=[rect(0,2,6,6),rect(4,4,8,2).reverse()].map(q=>q.map(move))
+    const s=sections(p,holes,[{box:p.slice().reverse()}])
+    near(s.area,56)
+    near(s.spill,44)
+    near(s.dry,0)
+    near(s.coverage,100)
+    assert.equal(sections(p,[p],[]).area,0)
+  }
+})
+test('long thin strips and a curved edge use their true area even when the grid misses a sliver',()=>{
+  const p=rect(0,0,11,1)
+  near(sections(p,[],[{box:rect(0,-.00001,11,1)}]).spill,.00011)
+  const m=sections(rect(-2,0,4,2),[],[circle(0,1,1.1)])
+  const cap=1.21*Math.acos(1/1.1)-Math.sqrt(.21)
+  near(m.spill,2*cap)
+  near(m.dry,8-1.21*Math.PI+2*cap)
+})
+test('the tolerance is checked after fine adjustment, not by rounding a displayed percentage',()=>{
+  const p=rect(0,0,6.5,2.9)
+  const d=I.design(p)
+  assert.equal(d.within,true)
+  assert.ok(d.heads.every(h=>h.sku==='MP-1000-90'&&h.incoming.length>0))
+  assert.ok(d.coverage>99.99&&100*d.spill/d.area<5)
+  const precise=sections(p,[],d.heads)
+  near(d.coverage,precise.coverage)
+  near(d.spill,precise.spill)
+})

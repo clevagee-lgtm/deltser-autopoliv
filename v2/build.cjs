@@ -5,7 +5,7 @@ const read=p=>fs.readFileSync(p,'utf8')
 const pdf=path.dirname(require.resolve('pdfjs-dist/package.json'))
 const root=path.join(__dirname,'dist')
 fs.mkdirSync(root,{recursive:true})
-const files=['geometry','catalog','parts','round','overrun','reach','engine','garden','app']
+const files=['geometry','catalog','parts','round','overrun','grid','area','reach','tune','centres','rows','taper','recovery','engine']
 const release=require('./package.json').version
 const catalog=require('./src/catalog')
 const permitted=new Set(['MP-1000','MP-2000','MP-3000','MP-3500','MP-CORNER','MP-LCS-515','MP-RCS-515','MP-SS-530'])
@@ -13,11 +13,13 @@ for(const key of [...Object.keys(catalog.table),...Object.keys(catalog.at3)])if(
 for(let arc=1;arc<=360;arc++){
   for(const h of catalog.options(arc,'MP'))if(!permitted.has(h.name))throw Error('Недопустимое сопло '+h.name)
 }
-const js=files.map(name=>read('src/'+name+'.js')).join('\n;\n')
+const bundleScripts=list=>list.map(name=>read('src/'+name+'.js')).join('\n;\n').replace(/<\/script/gi,'<\\/script')
+const core=bundleScripts(files)
+const js=bundleScripts(['garden','runner','drawing','coverage','app'])
 const bundle=file=>fs.readFileSync(path.join(pdf,'build',file+'.min.mjs')).toString('base64')
 const base=read('src/index.html').replaceAll('<!--RELEASE-->',release).replace('/*STYLES*/',()=>read('src/styles.css'))
 const reader=read('src/pdf.js')
-const compose=prefix=>base.replace('/*SCRIPTS*/',()=>prefix+'\n'+js.replace(/<\/script/gi,'<\\/script'))
+const compose=prefix=>base.replace('<script>/*SCRIPTS*/</script>',()=>'<script id="solver">'+core+'</script>\n<script>'+prefix+'\n;'+js+'</script>')
 for(const key of ['pdf','pdf.worker'])fs.copyFileSync(path.join(pdf,'build',key+'.min.mjs'),path.join(root,key+'.mjs'))
 fs.copyFileSync(path.join(pdf,'LICENSE'),path.join(root,'LICENSE-pdfjs.txt'))
 const loader="const moduleUrl=key=>new URL('./'+key+'.mjs',location.href).href;"

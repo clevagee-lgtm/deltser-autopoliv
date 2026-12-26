@@ -62,11 +62,14 @@ fs.mkdirSync(dest,{recursive:true})
         assert.equal(await count(),10)
         await click('#home')
         await click('#demo')
+        await p.locator('#studio').waitFor()
         const pts=[[468,68],[560.5,71.6],[561.5,155.8],[635.1,160.3],[642.4,69],[684,72.2],[684.7,173.2],[471.9,170.4],[468,68]]
         for(const [x,y] of pts){
           const r=await p.locator('#drawing').boundingBox()
           await p.mouse.click(r.x+x/760*r.width,r.y+y/574*r.height)
         }
+        // On detailed outlines a local worker now finishes asynchronously.
+        await p.locator('#rows tr').first().waitFor({timeout:15000})
         const desc=await p.locator('#summary').innerText()
         console.log('Manual outline',await count(),desc.slice(0,265))
         assert.equal(await count(),10)

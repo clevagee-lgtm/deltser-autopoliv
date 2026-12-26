@@ -9,85 +9,128 @@
 <header><div class="bar">
   <button class="brand" id="home" aria-label="Deltser, на главную"><svg viewBox="0 0 40 40" width="35" height="35" aria-hidden="true"><path fill="#006c56" d="M19 1C16 8 5 17 5 25a15 15 0 0 0 30 0C35 16 24 8 19 1"/><path fill="white" d="M11 24q2 10 9 9Q19 24 11 24M30 16Q17 19 20 30Q30 27 30 16"/></svg>Deltser</button>
   <span class="division"></span><span class="subbrand">Автополив</span><span class="release" id="version" title="Версия расчёта"><!--RELEASE--></span>
-  <div class="end"></div><button class="text" id="help" data-i="help">Как работает расчёт</button>
+  <div class="end"></div>
+  <ol id="stageNav" hidden aria-label="Этап проекта"><li>План</li><li>Масштаб</li><li>Газон</li><li>Расчёт</li></ol><div class="end"></div><button class="text" id="help" data-i="help">Как работает расчёт</button>
   <button class="outline" id="restore" data-i="folder">Открыть проект</button>
   <button class="outline" id="save" hidden data-i="save">Сохранить</button>
 </div></header>
 <input type="file" id="upload" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf,.webp,.jpg,.jpeg,.png" hidden>
 <input type="file" id="json" accept=".json,application/json" hidden>
 <main id="intro">
-  <div class="pitch">
-    <h1>Автополив<br>по плану участка</h1>
-    <p>Загрузите план, укажите один размер и обведите газон. Как только замкнёте контур, увидите дождеватели и секторы полива.</p>
-    <div id="drop">
-      <button class="primary big" id="pick" data-i="upload">Загрузить план</button>
-      <span>или перетащите файл сюда</span>
-      <small>PDF, JPG, PNG или WebP до 30 МБ</small>
+  <div class="welcome">
+    <div class="pitch">
+      <h1>Автополив<br><span>по плану участка</span></h1>
+      <p class="lead">Укажите один размер и обведите газон. Вы увидите, где поставить дождеватели и какую площадь они польют.</p>
+      <div id="drop">
+        <button class="primary big" id="pick" data-i="upload">Загрузить план</button>
+        <span class="drag">или перетащите файл сюда</span>
+        <small>PDF, JPG, PNG или WebP · до 30 МБ</small>
+      </div>
+      <button class="practice" id="demo" data-i="pen">Попробовать без файла <span aria-hidden="true">→</span></button>
+      <p class="privacy" data-i="lock">Ваш план остаётся на устройстве</p>
     </div>
-    <button class="outline big" id="demo" data-i="pen">Обвести учебный участок</button>
-    <div class="examples" role="group" aria-label="Готовые примеры">
-      <button id="mixedDemo" aria-label="Пример с разными соплами">Разные сопла</button>
-      <button id="taperDemo" aria-label="Пример сужающегося газона">Трапеция</button>
-      <button id="smallDemo" aria-label="Пример с MP и статическими соплами">MP и статика</button>
-      <button id="ovalDemo" aria-label="Пример с двумя овальными газонами">Два овала</button>
-      <button id="circleDemo" aria-label="Пример круглого газона">Круг</button>
-      <button id="rotorDemo" aria-label="Пример газона 20 на 20 метров с роторами">Роторы 20 × 20 м</button>
-    </div>
-    <p class="privacy" data-i="lock">План обрабатывается в вашем браузере</p>
+    <section class="illustration" aria-label="Пример плана и расстановки">
+      <div class="figtitle"><span><i></i>Пример расчёта</span>
+        <div class="end"></div>
+        <div class="slider" aria-label="Что показать на примере" role="group">
+          <button id="emptyPlan" aria-pressed="false">План</button>
+          <button id="layoutPlan" aria-pressed="true">Полив</button>
+        </div>
+        <button class="icon" id="pause" aria-label="Приостановить показ"></button>
+      </div>
+      <div id="heroPlan" aria-hidden="true"></div>
+      <div class="legend"><span><i class="pin"></i>Дождеватель</span><span><i class="spray"></i>Сектор полива</span><span><i class="line"></i>Газон</span></div>
+    </section>
   </div>
-  <section class="illustration">
-    <div class="figtitle"><span>Пример расстановки</span><button class="outline icon" id="pause" aria-label="Приостановить показ"></button></div>
-    <div id="heroPlan"></div>
-    <div class="legend"><span><i class="pin"></i>Дождеватель</span><span><i class="spray"></i>Полив</span><span><i class="line"></i>Газон</span></div>
+  <section class="library" aria-labelledby="samples">
+    <div class="library-title"><h2 id="samples">Готовые примеры</h2><span>Откройте расчёт, чтобы изучить его или изменить контур</span></div>
+    <div class="examples">
+      <button id="circleDemo" aria-label="Пример круглого газона"><span>Круг</span></button>
+      <button id="taperDemo" aria-label="Пример сужающегося газона"><span>Трапеция</span></button>
+      <button id="ovalDemo" aria-label="Пример с двумя овальными газонами"><span>Два овала</span></button>
+      <button id="smallDemo" aria-label="Пример с MP и статическими соплами"><span>MP и статика</span></button>
+      <button id="rotorDemo" aria-label="Пример газона 20 на 20 метров с роторами"><span>Роторы 20 × 20 м</span></button>
+      <button id="mixedDemo" aria-label="Узкий переход с разными соплами. Пример для ручной проверки"><span>Узкий переход</span></button>
+    </div>
   </section>
+  <footer><span>Предварительная схема полива</span><button class="text" id="limitsHelp">Что проверить перед монтажом</button></footer>
 </main>
 <main id="studio" hidden>
-  <div class="top">
-    <button class="text" id="new" data-i="upload">Другой план</button>
+  <div class="top project">
+    <button class="text" id="new" data-i="folder">Другой план</button>
     <b id="file"></b><div class="end"></div>
     <button id="measure" class="text" data-i="ruler">Масштаб</button>
     <button id="print" class="outline" data-i="print">Печать / PDF</button>
   </div>
-  <div class="plans">
-    <div class="choice" role="group" aria-label="Вариант расчёта для всех газонов">
-      <button type="button" id="economy" aria-pressed="false">С переливами <span>(эконом)</span><b id="economyCount"></b></button>
-      <button type="button" id="careful" aria-pressed="true">Без переливов <span>(подороже)</span><b id="carefulCount"></b></button>
-    </div>
-    <div class="fine" id="planHint" aria-live="polite"></div>
-  </div>
   <div class="workspace">
-    <section class="drawing">
+    <section class="drawing" aria-label="Редактор плана">
       <div id="toolbar">
-        <div id="types" hidden><button data-type="lawn">Газон</button><button data-type="dry">Не поливать</button><button data-type="path">Дорожка</button><button data-type="drip">Капля</button></div>
+        <div id="types" role="group" aria-label="Тип контура" hidden>
+          <button data-type="lawn"><i></i>Газон</button><button data-type="dry"><i></i>Не поливать</button>
+          <button data-type="path"><i></i>Дорожка</button><button data-type="drip"><i></i>Капля</button>
+        </div>
         <div class="end"></div>
-        <button id="undo" title="Отменить" aria-label="Отменить" class="icon" data-i="undo"></button>
-        <button id="redo" title="Повторить" aria-label="Повторить" class="icon" data-i="redo"></button>
-        <div class="division"></div>
-        <button id="minus" title="Уменьшить" aria-label="Уменьшить" class="icon" data-i="minus"></button>
-        <button id="fit" title="Показать план целиком">100%</button>
-        <button id="plus" title="Увеличить" aria-label="Увеличить" class="icon" data-i="plus"></button>
+        <div class="toolActions">
+          <button id="undo" title="Отменить" aria-label="Отменить" class="icon" data-i="undo"></button>
+          <button id="redo" title="Повторить" aria-label="Повторить" class="icon" data-i="redo"></button>
+          <div class="division"></div>
+          <button id="minus" title="Уменьшить" aria-label="Уменьшить" class="icon" data-i="minus"></button>
+          <button id="fit" title="Показать план целиком">100%</button>
+          <button id="plus" title="Увеличить" aria-label="Увеличить" class="icon" data-i="plus"></button>
+        </div>
+      </div>
+      <div class="construction" id="drawingTools" hidden>
+        <div id="tools" role="group" aria-label="Как рисовать контур">
+          <button data-tool="poly" data-i="poly" aria-pressed="true">По точкам</button>
+          <button data-tool="rect" data-i="rect" aria-pressed="false">Прямоугольник</button>
+          <button data-tool="circle" data-i="circle" aria-pressed="false">Круг</button>
+          <button data-tool="oval" data-i="oval" aria-pressed="false">Овал</button>
+        </div>
       </div>
       <div class="guide"><span id="prompt" aria-live="polite"></span>
-        <form id="lengthForm" hidden><input aria-label="Длина отрезка в метрах" id="length" type="text" inputmode="decimal" placeholder="Метры" required><button class="primary">Применить</button></form>
+        <form id="lengthForm" hidden>
+          <label class="meters"><input aria-label="Длина отрезка в метрах" id="length" type="text" inputmode="decimal" placeholder="Длина" required><span>м</span></label>
+          <button class="primary">Применить</button>
+        </form>
+        <button id="dropPoint" class="text" data-i="minus" hidden>Убрать точку</button>
         <button id="done" class="primary" hidden>Замкнуть контур</button>
         <button id="cancel" class="outline" hidden>Отмена</button>
       </div>
       <div id="problem" role="alert" hidden></div>
-      <div id="scroll"><div id="sheet"><img id="base" draggable="false" alt="Исходный план"><svg id="drawing" xmlns="http://www.w3.org/2000/svg"></svg></div></div>
-      <div class="under"><label><input type="checkbox" id="spray" checked> Секторы</label>
-      <label><input type="checkbox" id="numbers" checked> Номера</label>
-      <label><input type="checkbox" id="paths"> Поливать дорожки</label>
-      <span id="scale"></span></div>
+      <div id="scroll"><div id="sheet"><img id="base" draggable="false" alt="Исходный план"><svg id="drawing" xmlns="http://www.w3.org/2000/svg" tabindex="0" role="group" aria-label="План участка. Стрелки перемещают указатель, Enter ставит точку." aria-describedby="prompt"></svg></div></div>
+      <div id="layers" hidden>
+        <div class="under">
+          <button id="mapToggle" data-i="layers" aria-pressed="false">Карта покрытия</button>
+          <label><input type="checkbox" id="spray" checked> Секторы</label>
+          <label><input type="checkbox" id="numbers" checked> Номера</label>
+          <span id="scale"></span>
+        </div>
+        <div id="mapKey" hidden>
+          <div class="mapLegend">
+            <span class="dry">Сухо</span><span class="single">1</span><span class="duo">2–3</span><span class="many">4 и более</span><span class="out">За краем</span>
+          </div>
+          <button id="nextDry" class="link" hidden>Следующее сухое место</button><output id="probe">Нажмите на газон, чтобы узнать, сколько дождевателей поливают эту точку.</output>
+        </div>
+        <div id="peek" hidden></div>
+      </div>
       <div id="printNote"></div>
     </section>
-    <aside>
+    <aside aria-label="Результаты расчёта">
       <div id="detail" class="pad" hidden></div>
+      <div class="plans" id="plans" hidden>
+        <div class="choice" role="group" aria-label="Вариант расчёта для всех газонов">
+          <button type="button" id="careful" aria-pressed="true">Без переливов <span>(подороже)</span><b id="carefulCount"></b><small id="carefulEdge"></small></button>
+          <button type="button" id="economy" aria-pressed="false">С переливами <span>(эконом)</span><b id="economyCount"></b><small id="economyEdge"></small></button>
+        </div>
+        <div class="fine" id="planHint" aria-live="polite"></div>
+      </div>
       <div class="pad" id="summary"></div>
       <div id="shapeList" class="pad"></div>
+      <label id="pathOption"><input type="checkbox" id="paths"> Разрешить полив дорожек</label>
       <div class="pad" id="water" hidden>
         <h3>Расход воды</h3>
         <p class="fine" id="flowTotal"></p>
-        <label for="flow">Подача для разбивки на очереди, л/мин</label>
+        <label for="flow">Подача воды, л/мин</label>
         <input id="flow" inputmode="decimal" placeholder="Если известна" type="text">
         <div id="zones"></div>
       </div>
@@ -95,11 +138,17 @@
   </div>
   <section id="schedule" hidden>
     <div class="top"><h2>Ведомость дождевателей</h2><div class="end"></div><button id="csv" class="outline" data-i="save">Скачать CSV</button></div>
-    <p class="fine">Выберите номер, чтобы увидеть дождеватель на плане. Расход указан до уменьшения радиуса. Для промежуточного угла MP и статики взят больший из соседних табличных расходов. Статика работает отдельно от MP.</p>
+    <p class="fine"><span class="screenNote">Выберите номер, чтобы увидеть дождеватель на плане. </span>Расход указан до уменьшения радиуса. Для промежуточного угла MP и статики взят больший из соседних табличных расходов. Статика работает отдельно от MP.</p>
     <div class="overflow"><table><thead><tr><th>№</th><th>Назначение</th><th>Модель</th><th>Тип</th><th>Радиус / полоса</th><th>Сектор</th><th>бар</th><th>л/мин</th><th>Очередь</th></tr></thead><tbody id="rows"></tbody></table></div>
   </section>
   <p class="fine foot">Предварительный эскиз. Проверьте границы, давление и расстановку с инженером до покупки. Потери давления в трубах и расход капельных линий не рассчитаны.</p>
 </main>
+<dialog id="working" aria-labelledby="jobTitle">
+  <div class="progressIcon" aria-hidden="true"></div>
+  <h2 id="jobTitle">Подбираем дождеватели</h2>
+  <p id="jobInfo" class="fine" role="status">Проверяем покрытие и выход за край в двух вариантах.</p>
+  <button class="outline" id="stopJob" autofocus>Отменить расчёт</button>
+</dialog>
 <div role="status" id="toast" hidden></div>
 <dialog id="info">
   <form method="dialog"><button class="icon" aria-label="Закрыть" data-i="close"></button></form>
@@ -107,9 +156,11 @@
   <p class="fine">Версия <!--RELEASE--></p>
   <ol><li><b>Загрузите вид сверху.</b> Подойдёт чертёж, скан или ровное фото плана. Снимок с уровня земли искажает расстояния. В PDF используется первая страница.</li>
   <li><b>Задайте масштаб.</b> Отметьте два конца известного отрезка, например длинной стороны забора. Укажите длину в метрах.</li>
-  <li><b>Обведите газон.</b> Идите по краю в одном направлении. Нажмите на первую точку или «Замкнуть контур». Для второго газона выберите «Газон» ещё раз. Для исправления выберите контур и перетащите вершину.</li>
+  <li><b>Обведите газон.</b> Идите по краю в одном направлении. Нажмите на первую точку или «Замкнуть контур». Для второго газона выберите «Газон» ещё раз. Прямоугольник задайте двумя противоположными углами, круг — центром и точкой на окружности. Для овала отметьте концы длинной оси и край по ширине. Чтобы уточнить границу, нажмите карандаш у контура. Перетащите вершину, добавьте новую с помощью плюса на стороне или уберите выбранную точку.</li>
   <li><b>Отметьте ограничения.</b> Обведите дом и другие защищённые места в режиме «Не поливать». Дорожки по умолчанию сухие. «Капля» исключает клумбу из дождевания и отмечает её для отдельного расчёта.</li></ol>
-  <h3>Что означают показатели</h3>
+  <h3>Карта покрытия</h3>
+  <p>Откройте карту под планом и нажмите на газон. Цифры у цветов показывают, сколько секторов перекрывают точку. Красные места остались сухими. Участки за краем показаны оранжевым. Защищённые зоны исключаем из площади газона.</p>
+  <h3 id="limits" tabindex="-1">Что означают показатели</h3>
   <p>На одном газоне можно сочетать разные сопла. Для широкой части подбираем дальность между углами, для узкой проверяем короткие радиусы и полосовые модели. Сравниваем варианты по числу позиций, покрытию и выходу воды за границу. Нажмите на модель, чтобы выделить её на плане, или на номер, чтобы проверить соседей и радиус.</p>
   <p>Если ширина перемычки меньше ширины полосы полива, вода может выйти за контур. Отметьте поверхности, которые должны остаться сухими. Сопла с разной интенсивностью осадков или разным давлением распределяются по отдельным очередям.</p>
   <p>Цель в обоих режимах — покрыть не менее 95% газона и сократить сухие участки. Покрытие и выход за границу считаем отдельно. Участки «Не поливать» защищены при любом режиме. Оранжевым показана вода за границей, красными точками отмечены сухие места. При выборе номера пунктир показывает соседей. Синим отмечен взаимный долив, оранжевым — неполный.</p>
