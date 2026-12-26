@@ -5887,11 +5887,11 @@ function setMode(next=''){
   tool='poly';vertex=-1;keyboardPoint=probeDot=null;pairTarget=0
   mode=next;model='';draft=[];moving=null;editing=-1;cal=[];focusHead=0;zone=-1;issue()
 }
-function cleanProject(d){
+function cleanProject(d,planImage=source){
   if(!d||!Array.isArray(d.shapes)||d.shapes.length>70||d.scale!==null&&(!Number.isFinite(d.scale)||d.scale<.00001||d.scale>50))throw Error('Проверьте масштаб и число контуров.')
   if(d.shapes.length&&!d.scale)throw Error('Не задан масштаб.')
   for(const [i,s] of d.shapes.entries()){
-    if(!Object.hasOwn(names,s.type)||!Array.isArray(s.points)||s.points.length>160||s.points.some(q=>!Array.isArray(q)||q.length!==2||q.some(x=>!Number.isFinite(x))||q[0]<0||q[0]>source.w||q[1]<0||q[1]>source.h))throw Error('Проверьте точки контура.')
+    if(!Object.hasOwn(names,s.type)||!Array.isArray(s.points)||s.points.length>160||s.points.some(q=>!Array.isArray(q)||q.length!==2||q.some(x=>!Number.isFinite(x))||q[0]<0||q[0]>planImage.w||q[1]<0||q[1]>planImage.h))throw Error('Проверьте точки контура.')
     const p=s.points.map(q=>mul(q,d.scale)),error=Geo.validate(p)
     if(error)throw Error(error)
     if(s.type==='lawn'&&d.shapes.slice(0,i).some(s2=>s2.type==='lawn'&&Geo.overlap(s2.points,s.points)))throw Error('Газоны пересекаются. Обведите их отдельно или объедините в один контур.')
@@ -5932,16 +5932,17 @@ async function commit(change,select=-1,after=''){
 async function loadWorkspace(image,title,d,selected=-1){
   if(PlanRunner.busy)return
   if(!image.src||!image.naturalWidth||!image.naturalHeight)throw Error('Не удалось открыть изображение.')
-  const old=source
-  source={src:image.src,name:String(title).slice(0,150),w:image.naturalWidth,h:image.naturalHeight}
+  // A resize can arrive during the first worker job. Publish the new image,
+  // scale and layout together only after a successful calculation.
+  const nextImage={src:image.src,name:String(title).slice(0,150),w:image.naturalWidth,h:image.naturalHeight}
   const data=d||{shapes:[],scale:null,paths:false,flow:''}
   PlanRunner.clear()
-  try{cleanProject(data);view=await compute(data)}catch(e){
-    source=old
+  let nextView
+  try{cleanProject(data,nextImage);nextView=await compute(data)}catch(e){
     if(e.name==='AbortError'){message(e.message);return}
     throw e
   }
-  docState=data;prev=[];future=[];chosen=selected;modified=false;zoom=1;heat=false
+  source=nextImage;view=nextView;docState=data;prev=[];future=[];chosen=selected;modified=false;zoom=1;heat=false
   setMode(!data.scale?'measure':data.shapes.length?'':'lawn')
   $('base').src=source.src;$('file').textContent=source.name
   $('drawing').setAttribute('viewBox','0 0 '+source.w+' '+source.h)
