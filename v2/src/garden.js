@@ -30,7 +30,7 @@ function garden(){
     <pattern id="tiles" width="6" height="8" patternUnits="userSpaceOnUse"><path d="M0 0H6M3 0V8" stroke="#383e42" stroke-opacity=".42" stroke-width=".7"/></pattern>
   </defs>
   <rect width="760" height="574" fill="#fafbf6"/><rect width="760" height="574" fill="url(#grid)"/>
-  <g font-family="Arial" fill="#4e6360" font-size="15" text-anchor="middle">
+  <g class="dimensions" font-family="Arial" fill="#4e6360" font-size="15" text-anchor="middle">
     <path d="M40 35V16M720 35V16M40 25H346M413 25H720M725 44H746M725 524H746M736 44V252M736 318V524" fill="none" stroke="#69817a"/>
     <text x="380" y="30">34 м</text><text transform="translate(741,284) rotate(-90)">24 м</text>
   </g>
@@ -59,9 +59,10 @@ function garden(){
   <path d="M564 297H650M564 307H650M564 317H650" stroke="#effcfa" fill="none"/>
   <g fill="ivory" stroke="#8e7854"><rect x="664" y="314" width="17" height="48"/><rect x="664" y="382" width="17" height="48"/><path d="M664 326H681M664 394H681"/></g>
   <path d="M40 524H720" stroke="#506d54" stroke-width="2"/>
-  <g font-family="Arial" font-size="13" fill="#485f56"><path d="M59 555V544H160V555M110 544V554" stroke="#354f47" stroke-width="1.8" fill="none"/><text x="170" y="555">5 м</text></g>`
+  <g class="dimensions" font-family="Arial" font-size="13" fill="#485f56"><path d="M59 555V544H160V555M110 544V554" stroke="#354f47" stroke-width="1.8" fill="none"/><text x="170" y="555">5 м</text></g>`
   out+=band(52,55,17,19,0,10)+band(51,74,8,0,19,10)+band(470,52,13,19,0,8)+band(707,66,7,0,18,9)
   out+=band(60,277,11,0,22,15)+band(89,500,11,26,0,16)+band(554,493,7,22,0,17)+band(704,263,11,0,22,13)+band(473,248,8,25,0,14)
   out+=tree(113,328,42)+tree(135,397,34,1)+tree(96,442,29,2)+tree(316,290,15,1)+tree(491,252,25,1)+tree(671,486,29,1)+tree(176,473,20,2)
   return out+'</svg>'
 }
+if(typeof module!=='undefined')module.exports={exampleLawns,garden}

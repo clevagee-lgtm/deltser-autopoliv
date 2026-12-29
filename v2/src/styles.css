@@ -74,7 +74,7 @@ h1 span{white-space:nowrap;color:var(--green)}
 .practice:hover span{transform:translateX(5px)}
 .privacy{display:flex;align-items:center;gap:7px;justify-content:center;margin-top:16px}
 .privacy svg{width:16px;height:16px}
-.illustration{min-width:0;border:1px solid #d5e0d9;background:#fff;border-radius:22px;box-shadow:0 16px 38px #204a3310,0 3px 6px #204a3305;overflow:hidden}
+.illustration{container-type:inline-size;min-width:0;border:1px solid #d5e0d9;background:#fff;border-radius:22px;box-shadow:0 16px 38px #204a3310,0 3px 6px #204a3305;overflow:hidden}
 .figtitle{display:flex;align-items:center;padding:11px 16px 11px 23px;gap:10px;border-bottom:1px solid #e1e9e4}
 .figtitle>span{display:flex;gap:9px;align-items:center;font-size:16px;letter-spacing:-.015em;font-weight:650}
 .figtitle i{display:block;width:9px;height:9px;border-radius:50%;background:#108b66;box-shadow:0 0 0 4px #e6f5eb}
@@ -82,8 +82,15 @@ h1 span{white-space:nowrap;color:var(--green)}
 .slider button{min-height:29px;font-size:13px;padding:5px 15px;border-radius:7px;color:var(--sub)}
 .slider [aria-pressed=true]{color:var(--green);box-shadow:0 1px 5px #24524421;background:white}
 #pause{min-height:36px;width:36px;color:var(--green);border:1px solid var(--line)}
-#heroPlan{background:#fbfbf6}
-#heroPlan svg{width:100%;display:block;height:auto;max-height:clamp(395px,54vh,526px)}
+/* The upload and example controls stay still while the local scripts load. */
+#heroPlan{background:#fbfbf6;width:100%;aspect-ratio:760/574;max-height:clamp(395px,54vh,526px)}
+#heroPlan svg{width:100%;height:100%;display:block}
+#heroPlan .dimensions text{font-size:18px}
+@container(max-width:570px){#heroPlan .dimensions{display:none}}
+@supports not (container-type:inline-size){#heroPlan .dimensions{display:none}}
+:is(.bar,#intro) [data-i]:not(:has(svg))::before{content:'';display:block;width:19px;height:19px;flex-shrink:0}
+#intro #pick:not(:has(svg))::before{width:22px;height:22px}
+#intro .privacy:not(:has(svg))::before{width:16px;height:16px}
 #heroPlan.empty [id^=stage],#heroPlan.empty #pen{visibility:hidden}
 .legend{display:flex;align-items:center;justify-content:center;border-top:1px solid #e1e9e4;gap:clamp(12px,2.4vw,36px);padding:15px 12px;color:#385951;font-size:13px;font-weight:500}
 .legend span,.mapLegend span{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
@@ -98,7 +105,8 @@ h1 span{white-space:nowrap;color:var(--green)}
 .examples{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
 .examples button{flex-wrap:wrap;justify-content:center;background:#fff;padding:15px 8px;gap:10px;border:1px solid var(--line);border-radius:14px;letter-spacing:-.015em;font-size:14px}
 .examples button:hover:not(:disabled){border-color:#8fbba6;background:#fff;box-shadow:0 5px 15px #1f5a4210}
-.examples svg{width:clamp(39px,3.8vw,55px);height:41px}
+.examples svg,.examples button:not(:has(svg))::before{width:clamp(39px,3.8vw,55px);height:41px}
+.examples button:not(:has(svg))::before{content:'';display:block}
 .examples span{white-space:nowrap}
 footer{padding:17px 0 24px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 footer button{font-size:13px}
@@ -108,7 +116,19 @@ footer button{font-size:13px}
 .editing .bar{min-height:62px}
 .top{display:flex;align-items:center;gap:10px}
 .project{padding:12px 0}
-#file{font-size:15px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.project button:not(#file){flex:none;white-space:nowrap}
+#file{display:flex;justify-content:flex-start;max-width:45%;padding:6px;gap:6px;font-size:15px;font-weight:600;text-align:left;line-height:1.4}
+#fileName{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#filePage{flex:none;white-space:nowrap;color:#075b46}
+#filePage:empty{display:none}
+#file svg{display:block;color:#26705b;flex:none}
+#planInfo{width:min(94vw,460px);padding:22px}
+#planInfo h2{font-size:21px}
+#planName{unicode-bidi:plaintext;overflow-wrap:anywhere;margin:14px 0;padding:10px 12px;background:var(--soft);border-radius:10px;font-weight:600}
+#planInfo form{margin-top:16px;display:flex;justify-content:flex-end}
+#planInfo form button{min-height:44px}
+#planInfo .fine{margin-block:8px 2px}
+#scheduleScope{font-weight:600;color:#264b40;break-after:avoid}
 #new{margin-left:-7px}
 .workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(344px,27vw,400px);gap:18px;align-items:start}
 .drawing,aside,#schedule{border:1px solid var(--line);border-radius:17px;background:white;min-width:0}
@@ -193,6 +213,9 @@ aside .fine:last-child{margin-bottom:0}
 .coach>span{display:inline-block;font-size:12px;font-weight:650;color:var(--green);margin-bottom:10px}
 .coach p{margin:12px 0;font-size:15px;color:var(--sub)}
 .rulerHint{display:block;width:100%;margin:16px 0}
+.coach .keyHelp{font-size:14px;line-height:1.55;margin-bottom:0}
+.keyHelp kbd{font-family:inherit;font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:5px;background:#f6f9f8;color:var(--green);padding:0 5px}
+@media (pointer:coarse) and (hover:none){.coach .keyHelp{display:none}}
 .tip,.supply,.economyNote{color:#235448;background:#eff6f2}
 .measureline{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:17px 0 14px}
 .measureline span{display:flex;flex-direction:column;gap:2px;color:var(--sub);font-size:13px}
@@ -219,7 +242,11 @@ details[open] summary:after{transform:rotate(-135deg)}
 #summary .notice .link{color:inherit;font-weight:650;min-height:26px}
 .pairs summary{font-size:13px;color:#874800;padding:11px 12px;border-radius:8px;background:#fff3e1}
 .pairs button{display:flex;justify-content:space-between;width:100%;font-size:13px;gap:5px;text-align:left;padding:7px 4px}
-.pairs button span{color:var(--sub);font-weight:400;margin-left:auto}
+.pairs button span{color:var(--sub);font-weight:400;margin-left:auto;text-align:right}
+.pairGroup{border-top:1px solid var(--line)}
+.pairGroup button b{white-space:nowrap}
+.gapNote{flex-basis:100%;padding-bottom:6px;color:#773313}
+#printPairs:empty{display:none}
 .extra{border-top:1px solid #e4ede7;margin-top:16px}
 .extra summary{padding-bottom:0}
 .mix{margin:19px 0 6px}
@@ -294,7 +321,7 @@ dialog::backdrop{background:#122c286e;backdrop-filter:blur(3px)}
   #tools{gap:1px}
   .choice button{font-size:13px}
   .plans{padding:12px}
-  #heroPlan svg{max-height:none}
+  #heroPlan{max-height:none}
 }
 @media(max-width:940px){
   .bar,#intro{width:93%}
@@ -342,7 +369,6 @@ dialog::backdrop{background:#122c286e;backdrop-filter:blur(3px)}
   footer{flex-direction:column;align-items:flex-start}
   footer .text{padding:6px 0}
   #scale{display:none}
-  #file{display:none}
   #types button{padding-inline:5px;font-size:13px}
   #types{gap:1px}
   #new,#measure,#print{font-size:13px;gap:5px;padding:7px}
@@ -411,7 +437,7 @@ dialog::backdrop{background:#122c286e;backdrop-filter:blur(3px)}
   .library{padding:22px 0}
   .examples{grid-template-columns:repeat(2,1fr);gap:8px}
   .examples button{flex-direction:row;gap:5px;padding:9px 5px}
-  .examples svg{width:36px}
+  .examples svg,.examples button:not(:has(svg))::before{width:36px}
   .slider button{padding-inline:10px;font-size:12px}
   .figtitle{gap:7px}
   .legend{gap:14px;font-size:11.5px;padding:13px 6px}
@@ -438,7 +464,125 @@ dialog::backdrop{background:#122c286e;backdrop-filter:blur(3px)}
 }
 @media(hover:none){.drag{display:none}#pick{margin-bottom:3px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Entry, project identity and comparison */
+.ext{font-size:.8em;letter-spacing:.025em;color:var(--green);background:var(--soft);padding:3px 5px;border-radius:5px}
+#drop{text-align:center}
+#planTypes{font-size:14px;color:#294d41;font-weight:550}
+#drop small,.privacy,.formats{color:var(--sub)}
+.formats{font-size:13px;margin:5px 0 0;text-align:center}
+.exampleFacts{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;align-items:baseline;border-top:1px solid var(--line);font-size:14px;color:#36564f;padding:11px 10px 0}
+.exampleFacts b{color:#153c32}
+.illustration .legend{border-top:0;padding-top:8px}
+#saveAdvice{margin:-3px 0 12px 3px}
+#file{min-width:0;unicode-bidi:isolate}
+#filterBar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:#ecf6f0;border-top:1px solid var(--line);font-size:14px;padding:4px 12px;color:#124a40}
+#filterLabel{font-weight:650}
+#filterBar button{min-height:38px}
+#peek{flex-wrap:wrap;gap:5px 12px}
+.choiceTitle{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:14px;font-weight:650;margin:0 1px 9px}
+.choiceTitle span{font-size:12px;font-weight:450;color:var(--sub)}
+.choice button{justify-content:flex-start}
+.choice button small:not(.warn){letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.choice button small.warn{margin-top:2px}
+.choice button small:empty{display:none}
+#summary .unitNote{font-size:12px}
+#summary .checkNote{border-left:2px solid #85b8a4;padding-left:10px}
+#length[aria-invalid=true],#flow[aria-invalid=true],#pageNumber[aria-invalid=true]{border-color:#aa4c07;background:#fffbf1}
+#drawing [data-head]:focus-visible circle{stroke-width:2px}
+#drawing [data-head]:focus-visible circle:first-child{stroke:#0f3027}
+#drawing [data-head]:focus-visible circle+circle{stroke:white}
+#opening{width:min(94vw,480px);text-align:center;padding:22px;overflow:auto;overscroll-behavior:contain}
+#opening:has(#pages[hidden]){width:min(92vw,360px)}
+#opening h2{font-size:21px;line-height:1.18;margin:0}
+#importFile{font-size:14px;overflow-wrap:anywhere;margin:7px 0 14px;max-height:4.5em;overflow:auto;unicode-bidi:plaintext}
+.pdfPreview{display:grid;place-items:center;min-height:88px;background:#f3f6f3;border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:7px}
+#pdfPreview{max-width:100%;width:auto;height:auto;max-height:min(35dvh,320px);box-shadow:0 2px 8px #142c241a}
+.pageTools,.openActions{display:flex;gap:9px;align-items:center;justify-content:center;flex-wrap:wrap}
+.pageTools{margin:14px 0 5px;font-size:15px}
+.pageTools button{width:44px;min-height:44px;font-size:20px;padding:5px}
+#pageNumber{width:68px;text-align:center;font-size:16px;padding:8px 5px}
+#pageProgress{margin:0 0 14px;min-height:1.5em}
+#pageNumber[aria-invalid=true]~span{color:#84450c}
+.openActions button{min-height:44px}
+@media(max-width:1140px){
+  .editing .bar{flex-wrap:wrap}
+  .editing #stageNav{display:none}
+}
+@media(max-width:940px){
+  .choice button{display:flex;flex-direction:column}
+  .legend{flex-wrap:wrap}
+}
+@media(max-width:760px){
+  .bar .end:nth-of-type(2){display:none}
+  .bar{gap:6px}
+  #restore .ext{display:none}
+  .welcome{gap:20px;padding-top:22px}
+  .lead{margin:12px 0 16px}
+  #drop{padding:13px}
+  #planTypes{font-size:13px}
+  .privacy{margin:12px 0 0}
+  .formats{margin-top:3px}
+  .project{flex-wrap:wrap}
+  #file{order:1;flex:1 0 100%;max-width:100%;padding:5px 6px;font-size:13px;min-height:38px}
+  #planInfo{padding:16px}
+  #planName{font-size:15px;margin-block:10px}
+  #saveAdvice{font-size:12px;margin:0 6px 8px}
+  .exampleFacts{font-size:13px;padding-top:9px;gap:5px 12px}
+  .legend{font-size:12px}
+  #filterBar{font-size:13px}
+  .choice button{padding:9px 3px}
+}
+@media(max-width:420px){
+  .editing .bar .release{display:none}
+  .editing .bar{gap:5px}
+  #opening{padding:16px 12px;max-height:94dvh}
+  #opening h2{font-size:18px}
+  .pageTools,.openActions{gap:5px}
+  .pageTools{font-size:14px}
+  .openActions button{font-size:13px;padding-inline:10px}
+  .pageTools #pageNumber{width:58px}
+  .bar .outline{gap:4px;padding-inline:7px}
+}
+@media(max-width:374px){
+  .welcome{padding:15px 0 20px;gap:15px}
+  .bar{min-height:54px;gap:4px}
+  .lead{margin:9px 0 12px;font-size:15px;line-height:1.42}
+  .privacy,.formats{font-size:12px}
+  .privacy{margin-top:8px}
+  #drop{padding:10px 8px}
+  .practice{margin-top:9px}
+  .practice,.big{min-height:46px}
+  .legend{font-size:11.5px;gap:8px}
+  .legend span{gap:4px}
+  .choice button small{font-size:11.8px}
+  #save svg,#restore svg,.bar #restore:not(:has(svg))::before{display:none}
+  #peek{padding:5px 8px;font-size:13px}
+}
+@media(max-height:475px){
+  #planInfo{width:min(94vw,670px);max-height:96dvh;padding:12px 16px;overflow:auto}
+  #planInfo h2{font-size:18px}
+  #planName{font-size:14px;padding:7px 9px;margin:6px 0}
+  #planInfo form{margin-top:6px}
+  #opening{max-height:96dvh;padding:12px}
+  #opening h2{font-size:17px}
+  #importFile{margin:2px 0 6px;max-height:1.5em}
+  .pageTools,#pageProgress{margin:4px 0}
+  #pdfPreview{max-height:26dvh}
+}
 @media print{
+ #saveAdvice,#summary .checkNote,noscript{display:none!important}
+ #printNote{overflow-wrap:anywhere}
+ #printPairs{font-size:9pt;margin-top:4mm;break-inside:avoid}
+ #printPairs h3{font-size:12pt;break-after:avoid;margin-bottom:1mm}
+ #printPairs>p{break-after:avoid;break-inside:avoid;margin:0 0 2mm;color:#36564f}
+ .pairGrid{columns:2;column-gap:6mm;font-size:8.75pt}
+ .pairGrid>div{break-inside:avoid;border-top:1px solid var(--line);padding:1mm 0}
+ .pairGrid p{display:flex;gap:2mm;justify-content:space-between;margin:0;line-height:1.45}
+ .pairGrid b{white-space:nowrap}
+ .pairGrid span{text-align:right}
+ #file{display:none}
+ #summary .notice button{white-space:normal;text-align:left}
+ #summary .notice{break-inside:auto}
  @page{size:A4;margin:12mm}
  .screenNote,#summary button.showMap{display:none!important}
  .coverSummary,.extent,.notice{break-inside:avoid}
@@ -449,8 +593,13 @@ dialog::backdrop{background:#122c286e;backdrop-filter:blur(3px)}
  #sheet{width:var(--printWidth,100%)!important;max-width:none!important;margin:0 auto}#printNote{display:block;padding:6px 0;font-size:9pt}aside .pad,#schedule{padding:6px 0}
  .measureline{grid-template-columns:repeat(4,1fr);margin:7px 0}.measureline strong{font-size:16pt}.measureline span{font-size:9pt}
  .coverSummary,.extent{padding-block:2px}.barChart{margin:5px 0}.status-ok,.notice{padding:5px 8px;font-size:9pt}
- #summary,#summary p,.fine,#summary .fine{font-size:9pt;margin:4px 0}#summary button.link{display:inline!important;color:inherit;text-decoration:none}
+ #summary,#summary p,.fine,#summary .fine{font-size:9pt;margin:4px 0}#summary .economyNote{margin:3px 0;padding:2px 9px}
+ #summary .notice,#summary .supply,#summary .economyNote p{margin:3px 0}
+ #summary button.link:not(.showMap){display:inline!important;color:inherit;text-decoration:none}
  #summary h2{font-size:13pt}aside{margin:0}#schedule{break-before:page}
+ #scheduleScope{margin:1.5mm 0}
+ #schedule h2{font-size:14pt}#schedule .overflow{margin-top:2mm}
  table{display:table}thead{display:table-header-group;position:static;clip-path:none}tbody{display:table-row-group}tr{display:table-row;break-inside:avoid}
- th,td{display:table-cell;padding:4px;font-size:8.5pt;white-space:normal;overflow-wrap:anywhere}td::before{display:none!important}td button{display:inline!important;padding:0;border:none;font-size:9pt}
+ th,td{display:table-cell;padding:4px;font-size:8.5pt;white-space:normal;overflow-wrap:anywhere}td::before{display:none!important}td button{display:inline!important;min-height:0;min-width:0;padding:0;border:none;background:none;font-size:9pt}
+ #rows td:first-child{text-align:center}
 }

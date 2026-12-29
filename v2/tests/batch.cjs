@@ -16,11 +16,15 @@ const {chromium}=require('playwright'),{pathToFileURL}=require('node:url'),path=
    for (const file of files){
      ++i
      await p.setInputFiles('#upload',path.join(root,file.name))
+     await p.locator('#pages:visible,#studio:visible').first().waitFor({timeout:30000})
+     const multiple=await p.isVisible('#pages')
+     if(multiple)await p.click('#pdfUse')
      await p.waitForFunction(()=>{
        const img=document.getElementById('base')
        return !document.getElementById('studio').hidden&&img.complete&&img.naturalWidth>0
      },null,{timeout:30000}).catch(()=>{throw Error('PDF failed at index '+i)})
-     assert.equal(await p.locator('#file').textContent(),file.name)
+     const name=await p.locator('#file').textContent()
+     assert.ok(multiple?name.startsWith(file.name.slice(0,480)+' · лист 1 из '):name===file.name.slice(0,512),'Wrong name at index '+i)
      const ok=await p.locator('#base').evaluate(img=>{
        const c=document.createElement('canvas');c.width=240;c.height=180
        const ctx=c.getContext('2d')

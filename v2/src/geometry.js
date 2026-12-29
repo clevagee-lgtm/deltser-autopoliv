@@ -87,6 +87,30 @@ const Geo = (() => {
     const tol=1e-6 // degrees, distinct from the distance tolerance in metres
     return margin?a>tol&&a<h.arc-tol:a<=h.arc+tol||a>360-tol
   }
+  // Closest point of the actual wetted footprint, in the plan's units.
+  // If a target lies outside the angular interval, merely subtracting the
+  // radius misses the perpendicular component or the nearer end of a ray.
+  function reachGap(h,q){
+    const distance=dist(h.p,q)
+    if(sector(h,q))return {point:q,gap:0,distance,kind:'covered'}
+    function onEdge(a,b){
+      const v=sub(b,a)
+      const t=Math.min(1,Math.max(0,dot(sub(q,a),v)/(dot(v,v)||1)))
+      return add(a,mul(v,t))
+    }
+    function closest(points,kind){
+      const point=points.reduce((a,b)=>dist(q,a)<=dist(q,b)?a:b)
+      return {point,gap:dist(point,q),distance,kind}
+    }
+    if(h.box)return closest(h.box.map((p,i)=>onEdge(p,next(h.box,i))),'strip')
+    const bearing=mod(angle(h.p,q)-h.start)
+    if(h.arc===360||bearing<=h.arc+1e-6||bearing>360-1e-6){
+      const point=lerp(h.p,q,h.r/distance)
+      return {point,gap:dist(point,q),distance,kind:'radius'}
+    }
+    const ends=[h.start,h.start+h.arc].map(v=>onEdge(h.p,add(h.p,rot([h.r,0],v*rad))))
+    return closest(ends,distance>h.r+E?'both':'angle')
+  }
   // Split each forbidden boundary at every possible footprint crossing and test
   // open intervals. A tangent contact or a common edge is not an overlap.
   function intersects(h,poly){
@@ -129,6 +153,6 @@ const Geo = (() => {
     }
     return false
   }
-  return {E,rad,mod,dist,lerp,angle,next,area,bounds,inside,insideXY,contains,strict,boundary,cross,crossing,validate,frame,sector,intersects,overlap,dseg,rot,sub,add,mul}
+  return {E,rad,mod,dist,lerp,angle,next,area,bounds,inside,insideXY,contains,strict,boundary,cross,crossing,validate,frame,sector,reachGap,intersects,overlap,dseg,rot,sub,add,mul}
 })()
 if(typeof module!=='undefined')module.exports=Geo

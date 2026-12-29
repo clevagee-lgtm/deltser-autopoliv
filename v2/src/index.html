@@ -3,7 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f6f8f5">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23006c56' d='M19 1C16 8 5 17 5 25a15 15 0 0 0 30 0C35 16 24 8 19 1'/%3E%3Cpath fill='white' d='M11 24q2 10 9 9Q19 24 11 24M30 16Q17 19 20 30Q30 27 30 16'/%3E%3C/svg%3E">
-<title>Deltser — Автополив по плану участка</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Загрузите фото плана или PDF, укажите масштаб и обведите газон. Сравните две схемы расстановки дождевателей и карту покрытия. Сохраните проект и ведомость.">
+<title>Автополив по плану участка — расчёт и схема дождевателей · Deltser</title>
 <style>/*STYLES*/</style></head>
 <body>
 <header><div class="bar">
@@ -11,23 +13,26 @@
   <span class="division"></span><span class="subbrand">Автополив</span><span class="release" id="version" title="Версия расчёта"><!--RELEASE--></span>
   <div class="end"></div>
   <ol id="stageNav" hidden aria-label="Этап проекта"><li>План</li><li>Масштаб</li><li>Газон</li><li>Расчёт</li></ol><div class="end"></div><button class="text" id="help" data-i="help">Как работает расчёт</button>
-  <button class="outline" id="restore" data-i="folder">Открыть проект</button>
-  <button class="outline" id="save" hidden data-i="save">Сохранить</button>
+  <button class="outline" id="restore" data-i="folder" title="Открыть сохранённый проект в формате JSON">Открыть проект<span class="ext">JSON</span></button>
+  <button class="outline" id="save" hidden data-i="save" aria-describedby="saveAdvice" title="Скачать проект JSON вместе с изображением плана">Сохранить <span class="ext">JSON</span></button>
 </div></header>
 <input type="file" id="upload" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf,.webp,.jpg,.jpeg,.png" hidden>
 <input type="file" id="json" accept=".json,application/json" hidden>
+<noscript><p>Для расчёта включите JavaScript в браузере. Файлы обрабатываются на устройстве.</p></noscript>
 <main id="intro">
   <div class="welcome">
     <div class="pitch">
       <h1>Автополив<br><span>по плану участка</span></h1>
-      <p class="lead">Укажите один размер и обведите газон. Вы увидите, где поставить дождеватели и какую площадь они польют.</p>
+      <p class="lead">Укажите один размер и обведите газон. Получите предварительную схему дождевателей и карту покрытия.</p>
       <div id="drop">
-        <button class="primary big" id="pick" data-i="upload">Загрузить план</button>
+        <button class="primary big" id="pick" data-i="upload" aria-describedby="planTypes planPage">Загрузить план</button>
         <span class="drag">или перетащите файл сюда</span>
-        <small>PDF, JPG, PNG или WebP · до 30 МБ</small>
+        <span id="planTypes">Вид сверху или ровное фото чертежа</span>
+        <small id="planPage">JPG, PNG, WebP или PDF · до 30 МБ<br>В PDF можно выбрать страницу</small>
       </div>
       <button class="practice" id="demo" data-i="pen">Попробовать без файла <span aria-hidden="true">→</span></button>
       <p class="privacy" data-i="lock">Ваш план остаётся на устройстве</p>
+      <p class="formats">Схема в PDF · Ведомость CSV · Проект JSON</p>
     </div>
     <section class="illustration" aria-label="Пример плана и расстановки">
       <div class="figtitle"><span><i></i>Пример расчёта</span>
@@ -39,6 +44,7 @@
         <button class="icon" id="pause" aria-label="Приостановить показ"></button>
       </div>
       <div id="heroPlan" aria-hidden="true"></div>
+      <div class="exampleFacts"><b>34 × 24 м</b><span id="exampleCount"><!--EXAMPLECOUNT--></span></div>
       <div class="legend"><span><i class="pin"></i>Дождеватель</span><span><i class="spray"></i>Сектор полива</span><span><i class="line"></i>Газон</span></div>
     </section>
   </div>
@@ -58,10 +64,11 @@
 <main id="studio" hidden>
   <div class="top project">
     <button class="text" id="new" data-i="folder">Другой план</button>
-    <b id="file"></b><div class="end"></div>
+    <button id="file" type="button" aria-haspopup="dialog" title="Сведения о плане"><span id="fileName"></span><span id="filePage"></span><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></svg></button><div class="end"></div>
     <button id="measure" class="text" data-i="ruler">Масштаб</button>
-    <button id="print" class="outline" data-i="print">Печать / PDF</button>
+    <button id="print" class="outline" data-i="print" aria-describedby="saveAdvice" title="Печать схемы всего участка с секторами и ведомостью">Печать / PDF</button>
   </div>
+  <div id="saveAdvice" class="fine">В JSON входит изображение плана. Печать и PDF показывают весь участок с секторами и ведомость.</div>
   <div class="workspace">
     <section class="drawing" aria-label="Редактор плана">
       <div id="toolbar">
@@ -89,7 +96,7 @@
       </div>
       <div class="guide"><span id="prompt" aria-live="polite"></span>
         <form id="lengthForm" hidden>
-          <label class="meters"><input aria-label="Длина отрезка в метрах" id="length" type="text" inputmode="decimal" placeholder="Длина" required><span>м</span></label>
+          <label class="meters"><input aria-label="Длина отрезка в метрах" id="length" aria-describedby="problem" type="text" inputmode="decimal" placeholder="Длина" required><span>м</span></label>
           <button class="primary">Применить</button>
         </form>
         <button id="dropPoint" class="text" data-i="minus" hidden>Убрать точку</button>
@@ -112,26 +119,29 @@
           <button id="nextDry" class="link" hidden>Следующее сухое место</button><output id="probe">Нажмите на газон, чтобы узнать, сколько дождевателей поливают эту точку.</output>
         </div>
         <div id="peek" hidden></div>
+      <div id="filterBar" hidden><span id="filterLabel" role="status"></span><button class="link" id="clearFilter">Показать все</button></div>
       </div>
       <div id="printNote"></div>
     </section>
     <aside aria-label="Результаты расчёта">
       <div id="detail" class="pad" hidden></div>
       <div class="plans" id="plans" hidden>
+        <div class="choiceTitle">Цель подбора <span>Весь участок</span></div>
         <div class="choice" role="group" aria-label="Вариант расчёта для всех газонов">
-          <button type="button" id="careful" aria-pressed="true">Без переливов <span>(подороже)</span><b id="carefulCount"></b><small id="carefulEdge"></small></button>
-          <button type="button" id="economy" aria-pressed="false">С переливами <span>(эконом)</span><b id="economyCount"></b><small id="economyEdge"></small></button>
+          <button type="button" id="careful" aria-pressed="true">По границе <span>Ограничить выход</span><b id="carefulCount"></b><small id="carefulEdge"></small><small id="carefulArea"></small><small id="carefulFlag" class="warn" hidden>Нужна проверка</small></button>
+          <button type="button" id="economy" aria-pressed="false">Экономный <span>Сократить число сопел</span><b id="economyCount"></b><small id="economyEdge"></small><small id="economyArea"></small><small id="economyFlag" class="warn" hidden>Нужна проверка</small></button>
         </div>
         <div class="fine" id="planHint" aria-live="polite"></div>
       </div>
-      <div class="pad" id="summary"></div>
+      <div class="pad" id="summary" tabindex="-1"></div>
       <div id="shapeList" class="pad"></div>
       <label id="pathOption"><input type="checkbox" id="paths"> Разрешить полив дорожек</label>
       <div class="pad" id="water" hidden>
         <h3>Расход воды</h3>
         <p class="fine" id="flowTotal"></p>
         <label for="flow">Подача воды, л/мин</label>
-        <input id="flow" inputmode="decimal" placeholder="Если известна" type="text">
+        <input id="flow" maxlength="24" aria-describedby="flowFeedback" inputmode="decimal" placeholder="Если известна" type="text">
+        <p id="flowFeedback" class="notice" role="status" hidden></p>
         <div id="zones"></div>
       </div>
     </aside>
@@ -139,10 +149,40 @@
   <section id="schedule" hidden>
     <div class="top"><h2>Ведомость дождевателей</h2><div class="end"></div><button id="csv" class="outline" data-i="save">Скачать CSV</button></div>
     <p class="fine"><span class="screenNote">Выберите номер, чтобы увидеть дождеватель на плане. </span>Расход указан до уменьшения радиуса. Для промежуточного угла MP и статики взят больший из соседних табличных расходов. Статика работает отдельно от MP.</p>
+    <p id="scheduleScope" class="fine"></p>
     <div class="overflow"><table><thead><tr><th>№</th><th>Назначение</th><th>Модель</th><th>Тип</th><th>Радиус / полоса</th><th>Сектор</th><th>бар</th><th>л/мин</th><th>Очередь</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <section id="printPairs"></section>
   </section>
   <p class="fine foot">Предварительный эскиз. Проверьте границы, давление и расстановку с инженером до покупки. Потери давления в трубах и расход капельных линий не рассчитаны.</p>
 </main>
+<dialog id="planInfo" aria-labelledby="planInfoTitle" aria-describedby="planName">
+  <h2 id="planInfoTitle">Сведения о плане</h2>
+  <p id="planName" dir="auto"></p>
+  <p class="fine">Размер изображения в проекте</p>
+  <p id="planResolution"></p>
+  <p id="planScale"></p>
+  <form method="dialog"><button class="primary" autofocus>Закрыть</button></form>
+</dialog>
+<dialog id="opening" aria-labelledby="openingTitle">
+  <div id="openSpinner" class="progressIcon" aria-hidden="true"></div>
+  <h2 id="openingTitle" tabindex="-1">Открываем план</h2>
+  <p id="importFile" class="fine"></p>
+  <form id="pages" hidden novalidate>
+    <div class="pdfPreview"><canvas id="pdfPreview" role="img" aria-label="Предпросмотр страницы PDF"></canvas></div>
+    <div class="pageTools">
+      <button id="pdfPrev" type="button" class="outline" aria-label="Предыдущая страница">←</button>
+      <label for="pageNumber">Лист</label>
+      <input id="pageNumber" required type="text" inputmode="numeric" autocomplete="off" aria-label="Номер страницы" aria-describedby="pdfCount pageProgress" maxlength="8">
+      <span id="pdfCount"></span>
+      <button id="pdfNext" type="button" class="outline" aria-label="Следующая страница">→</button>
+    </div>
+    <p id="pageProgress" class="fine" role="status"></p>
+  </form>
+  <div class="openActions">
+    <button id="stopOpen" class="outline" autofocus>Отменить</button>
+    <button id="pdfUse" type="submit" form="pages" class="primary" hidden disabled>Открыть лист</button>
+  </div>
+</dialog>
 <dialog id="working" aria-labelledby="jobTitle">
   <div class="progressIcon" aria-hidden="true"></div>
   <h2 id="jobTitle">Подбираем дождеватели</h2>
@@ -150,26 +190,32 @@
   <button class="outline" id="stopJob" autofocus>Отменить расчёт</button>
 </dialog>
 <div role="status" id="toast" hidden></div>
-<dialog id="info">
+<dialog id="info" aria-labelledby="helpTitle">
   <form method="dialog"><button class="icon" aria-label="Закрыть" data-i="close"></button></form>
-  <h2>Как работает расчёт</h2>
+  <h2 id="helpTitle">Как работает расчёт</h2>
   <p class="fine">Версия <!--RELEASE--></p>
-  <ol><li><b>Загрузите вид сверху.</b> Подойдёт чертёж, скан или ровное фото плана. Снимок с уровня земли искажает расстояния. В PDF используется первая страница.</li>
+  <ol><li><b>Загрузите вид сверху.</b> Подойдёт чертёж, скан или ровное фото плана. Снимок с уровня земли искажает расстояния. В многостраничном PDF выберите нужный лист по миниатюре. Нажмите на имя плана в редакторе, чтобы увидеть полное название, выбранный лист и масштаб. Для планов в PDF, JPG, PNG или WebP действует ограничение 30 МБ. Можно перетащить файл в область загрузки.</li>
   <li><b>Задайте масштаб.</b> Отметьте два конца известного отрезка, например длинной стороны забора. Укажите длину в метрах.</li>
   <li><b>Обведите газон.</b> Идите по краю в одном направлении. Нажмите на первую точку или «Замкнуть контур». Для второго газона выберите «Газон» ещё раз. Прямоугольник задайте двумя противоположными углами, круг — центром и точкой на окружности. Для овала отметьте концы длинной оси и край по ширине. Чтобы уточнить границу, нажмите карандаш у контура. Перетащите вершину, добавьте новую с помощью плюса на стороне или уберите выбранную точку.</li>
   <li><b>Отметьте ограничения.</b> Обведите дом и другие защищённые места в режиме «Не поливать». Дорожки по умолчанию сухие. «Капля» исключает клумбу из дождевания и отмечает её для отдельного расчёта.</li></ol>
-  <h3>Карта покрытия</h3>
+  <h3>Сохранение и печать</h3>
+<p>«Сохранить JSON» скачивает редактируемый проект вместе с изображением плана. Чтобы продолжить работу, выберите «Открыть проект» на главной. При открытии схема пересчитывается. Несохранённые изменения теряются при закрытии вкладки.</p>
+<p>«Печать / PDF» выводит схему всего участка с секторами, номерами и ведомостью. Выберите в окне печати «Сохранить как PDF». Цветовая карта остаётся в редакторе. «Скачать CSV» сохраняет ведомость всего участка. В столбце «Замечания» указаны вариант расчёта, подача воды, причины пропуска очереди и направления недолива.</p>
+<h3>Управление с клавиатуры</h3>
+<p>На плане используйте стрелки и Enter для постановки точек. Shift со стрелкой увеличивает шаг, Alt уменьшает. В режиме правки Tab выбирает вершину, стрелки её двигают, Delete удаляет. Enter применяет правки, Esc отменяет.</p>
+<h3>Карта покрытия</h3>
   <p>Откройте карту под планом и нажмите на газон. Цифры у цветов показывают, сколько секторов перекрывают точку. Красные места остались сухими. Участки за краем показаны оранжевым. Защищённые зоны исключаем из площади газона.</p>
   <h3 id="limits" tabindex="-1">Что означают показатели</h3>
   <p>На одном газоне можно сочетать разные сопла. Для широкой части подбираем дальность между углами, для узкой проверяем короткие радиусы и полосовые модели. Сравниваем варианты по числу позиций, покрытию и выходу воды за границу. Нажмите на модель, чтобы выделить её на плане, или на номер, чтобы проверить соседей и радиус.</p>
-  <p>Если ширина перемычки меньше ширины полосы полива, вода может выйти за контур. Отметьте поверхности, которые должны остаться сухими. Сопла с разной интенсивностью осадков или разным давлением распределяются по отдельным очередям.</p>
+  <p>В списке «Проверить пары» нажмите на направление. Красный отрезок соединяет соседнюю позицию с ближайшей точкой полива выбранного сопла. Если сосед вне сектора, проверьте направление и угол. Одного изменения радиуса может не хватить. В печатной форме пары приведены после ведомости.</p>
+<p>Если ширина перемычки меньше ширины полосы полива, вода может выйти за контур. Отметьте поверхности, которые должны остаться сухими. Сопла с разной интенсивностью осадков или разным давлением распределяются по отдельным очередям.</p>
   <p>Цель в обоих режимах — покрыть не менее 95% газона и сократить сухие участки. Покрытие и выход за границу считаем отдельно. Участки «Не поливать» защищены при любом режиме. Оранжевым показана вода за границей, красными точками отмечены сухие места. При выборе номера пунктир показывает соседей. Синим отмечен взаимный долив, оранжевым — неполный.</p>
   <p>На газонах переменной ширины сначала проверяем углы. На широкой части пробуем увеличить радиусы и шаг, на узкой подбираем меньшие сопла или полосы. Если вода уходит за край, проверяем, как изменится полив при сужении сектора.</p>
   <p>Предпочитаем полив от двух или трёх дождевателей. Отдельно считаем площадь, которую поливает только один, в том числе один круговой. Перекрытие включает всю площадь под двумя и более секторами. Распределение осадков зависит ещё от давления, расхода и времени полива.</p>
   <p>Максимальный выход измеряем от самой дальней точки полива до ближайшей внешней границы газона. Красно-коричневый отрезок показывает место замера. Площадь полива за краем учитывает одно место один раз, даже если его поливают несколько сопел. Линии секторов и замеры на плане расчётные.</p>
   <p>Выход за контур оценивается отдельно для каждого газона, включая разрешённые дорожки. Показатели площадей приблизительны. Для отдельных контуров возможен повторный учёт общей области полива.</p>
-  <p><b>Без переливов.</b> Стараемся удержать полив в пределах газона. Небольшой выход возможен. Контроль по площади — до 5% за краем, для овала до 12%. Дополнительно проверяйте выступы дальше 50 см.</p>
-  <p><b>С переливами.</b> Ищем меньше дождевателей с большими радиусами. На каждом газоне допускаем максимум три дождевателя с выходом дальше 50 см, каждый до 2 м включительно. Один дождеватель учитывается один раз. Процент за краем показан для сравнения. Если сократить число позиций не получается, варианты могут совпасть. Итоговая стоимость зависит от комплектации.</p>
+  <p><b>По границе.</b> Стараемся удержать полив в пределах газона. Небольшой выход возможен. Контроль по площади — до 5% за краем, для овала до 12%. Дополнительно проверяйте выступы дальше 50 см.</p>
+  <p><b>Экономный.</b> Ищем меньше дождевателей с большими радиусами. На каждом газоне допускаем максимум три дождевателя с выходом дальше 50 см, каждый до 2 м включительно. Один дождеватель учитывается один раз. Процент за краем показан для сравнения. Если сократить число позиций не получается, варианты могут совпасть. Итоговая стоимость зависит от комплектации.</p>
   <p>На заметных изломах ставим дождеватель на границу и направляем сектор вдоль её сторон. Для выемки от 270° до 275° проверяем сопло с регулировкой 210–270°. Оставшийся угол учитываем при проверке покрытия. По номеру дождевателя можно посмотреть, до каких позиций он достаёт и какие поливают его самого.</p>
   <h3>Круг и овал</h3>
   <p>Обведите плавную границу по всей длине. Обычно достаточно 12–24 точек. На круге проверяем вариант с центральным дождевателем, на овале — с рядом вдоль длинной оси. Углы секторов выбираем по дуге газона. Воду за краем и сухие места считаем по вашей обводке.</p>
@@ -180,7 +226,7 @@
   <p>Для больших широких газонов проверяем роторы PGP-ADJ, PGP Ultra и PGJ с красными, синими или серыми соплами при 3,0 бар. На узких участках сохраняем приоритет MP даже при большой длине.</p>
   <p>Подача воды нужна только для предварительного разделения на очереди. Она не меняет расстановку. Ветер, уклон, трубопроводы, насос и давление при одновременной работе требуют отдельного расчёта.</p>
   <p><a href="https://www.hunterirrigation.com/sites/default/files/design_guide_Residential_System_LIT-226-RU.pdf#page=8" target="_blank" rel="noopener noreferrer">Руководство Hunter</a> · <a href="https://www.hunterirrigation.com/en-metric/irrigation-product/mp-rotator/standard-mp-rotator-nozzle" target="_blank" rel="noopener noreferrer">MP Rotator</a> · <a href="https://www.hunterirrigation.com/sites/default/files/2026-03/00-RC-001-CA-Vol41-HunterCatalog-RU.pdf#page=19" target="_blank" rel="noopener noreferrer">Каталог Hunter</a></p>
-  <p>Сохраните проект в файл, чтобы вернуться к нему. Файл содержит ваш план. При открытии расстановка пересчитывается по текущим правилам. После закрытия вкладки несохранённые изменения теряются.</p>
+  
 </dialog>
 <script>/*SCRIPTS*/</script>
 </body></html>
